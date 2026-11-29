@@ -403,6 +403,7 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
   // Gift Surprise Modal State
   const [giftTx, setGiftTx] = useState(null);
   const [giftCategory, setGiftCategory] = useState('Gifts');
+  const [giftSavingsAccountId, setGiftSavingsAccountId] = useState('');
   const [giftRevealDate, setGiftRevealDate] = useState('');
   const [giftError, setGiftError] = useState('');
   const [giftSaving, setGiftSaving] = useState(false);
@@ -866,7 +867,7 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
       method: 'PUT',
       body: JSON.stringify({
         is_savings_spend: nextFlag,
-        fallback_category: 'Shopping & Tech',
+        fallback_category: tx.is_gift ? 'Gifts' : 'Shopping & Tech',
       }),
     });
     await loadFinanceData(selectedMonth, showAllMonthsInLedger, true);
@@ -906,21 +907,24 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
     setOpenMenuTxId(null);
     setGiftTx(tx);
     setGiftError('');
-    const fallbackCat =
-      tx.category &&
-      tx.category !== 'Credit Card Payment' &&
-      tx.category !== 'Spent from Savings' &&
-      tx.category !== 'Split'
+    const isFromSavings = Boolean(tx.is_savings_spend) || tx.category === 'Spent from Savings';
+    const fallbackCat = isFromSavings
+      ? 'Spent from Savings'
+      : tx.category &&
+          tx.category !== 'Credit Card Payment' &&
+          tx.category !== 'Split'
         ? tx.category
         : availableCategories.includes('Gifts')
           ? 'Gifts'
           : availableCategories[0] || 'Gifts';
     setGiftCategory(fallbackCat);
+    setGiftSavingsAccountId(tx.savings_account_id ? String(tx.savings_account_id) : '');
     setGiftRevealDate(tx.gift_reveal_date || addDaysToIso(tx.date, 7));
   };
 
   const handleCloseGiftModal = () => {
     setGiftTx(null);
+    setGiftSavingsAccountId('');
     setGiftError('');
     setGiftSaving(false);
   };
@@ -945,11 +949,15 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
     setGiftSaving(true);
     setGiftError('');
     try {
+      const isFromSavings = giftCategory === 'Spent from Savings';
       await apiFetch(`/api/finance/transactions/${giftTx.id}`, {
         method: 'PUT',
         body: JSON.stringify({
           is_gift: true,
           category: giftCategory,
+          is_savings_spend: isFromSavings,
+          savings_account_id:
+            isFromSavings && giftSavingsAccountId ? Number(giftSavingsAccountId) : null,
           gift_reveal_date: giftRevealDate,
         }),
       });
@@ -1579,12 +1587,36 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
   const totalBudget = Number(summary.total_monthly_budget || 0);
   const totalSpent = Number(summary.total_monthly_spent || 0);
 
-  // Separate explicit savings budgets (e.g. "Future Purchase Savings") from spending category budgets
+  // Separate explicit savings budgets (e.g. "Savings", "Future Purchase Savings") from spending category budgets
   const savingsBudgetLimit = Number(
     summary.savings_budget_limit ??
     (summary.budgets || [])
-      .filter((b) => /saving/i.test(b.category || ''))
+      .filter(
+        (b) =>
+          b.is_savings_category ||
+          b.category_type === 'savings' ||
+          /saving/i.test(b.category || '')
+      )
       .reduce((acc, b) => acc + Number(b.monthly_limit || 0), 0)
+  );
+  const savingsCategoryContributed = Number(
+    summary.savings_category_contributed ??
+    (summary.budgets || [])
+      .filter(
+        (b) =>
+          b.is_savings_category ||
+          b.category_type === 'savings' ||
+          /saving/i.test(b.category || '')
+      )
+      .reduce((acc, b) => acc + Number(b.spent || 0), 0)
+  );
+  const savingsGoalExceeded = Boolean(
+    summary.savings_goal_exceeded ??
+      (savingsBudgetLimit > 0 && savingsCategoryContributed > savingsBudgetLimit)
+  );
+  const savingsGoalExceededAmt = Number(
+    summary.savings_goal_exceeded_amount ??
+      (savingsGoalExceeded ? Math.max(0, savingsCategoryContributed - savingsBudgetLimit) : 0)
   );
   const expenseBudgetLimit = Math.max(0, totalBudget - savingsBudgetLimit);
   const unallocatedProjectedSavings = Math.max(0, projectedIncome - totalBudget);
@@ -1674,7 +1706,7 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
       id: 'spent_into_savings',
       severity: 'danger',
       title: `Spent Money Dipping Into Savings ($${spentDippingIntoSavingsAmt.toLocaleString('en-US', { minimumFractionDigits: 2 })} dipped)`,
-      detail: `Spending ($${totalSpent.toLocaleString('en-US', { minimumFractionDigits: 2 })}) crossed past your $${savingsZoneStartDollar.toLocaleString('en-US', { minimumFractionDigits: 2 })} spending ceiling and is eating into your grey Savings zone ($${totalGreySavings.toLocaleString('en-US', { minimumFractionDigits: 2 })}).`,
+      detail: `Non-savings spending ($${totalSpent.toLocaleString('en-US', { minimumFractionDigits: 2 })}) crossed past your $${savingsZoneStartDollar.toLocaleString('en-US', { minimumFractionDigits: 2 })} spending ceiling and is eating into your grey Savings zone ($${totalGreySavings.toLocaleString('en-US', { minimumFractionDigits: 2 })}).`,
     });
   }
   if (spentExceedsExpenseBudget && !spentDippingIntoSavings) {
@@ -1683,6 +1715,14 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
       severity: 'warning',
       title: `Spending Exceeds Category Budget Limit (+$${spentOverExpenseBudgetAmt.toLocaleString('en-US', { minimumFractionDigits: 2 })})`,
       detail: `You have spent $${totalSpent.toLocaleString('en-US', { minimumFractionDigits: 2 })} against your $${expenseBudgetLimit.toLocaleString('en-US', { minimumFractionDigits: 2 })} non-savings category budget.`,
+    });
+  }
+  if (savingsGoalExceeded) {
+    overlapFlags.push({
+      id: 'savings_goal_exceeded',
+      severity: 'success',
+      title: `Saved More Than Planned! (+$${savingsGoalExceededAmt.toLocaleString('en-US', { minimumFractionDigits: 2 })} Extra Saved)`,
+      detail: `You transferred $${savingsCategoryContributed.toLocaleString('en-US', { minimumFractionDigits: 2 })} into Savings categories vs. your $${savingsBudgetLimit.toLocaleString('en-US', { minimumFractionDigits: 2 })} monthly savings goal. Transfers into savings are counted as savings — not spending dipping into savings.`,
     });
   }
 
@@ -2922,22 +2962,42 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
               <i className="legend-swatch swatch-grey-savings" />
               Savings at End (Grey): <strong>${totalGreySavings.toFixed(0)}</strong>
             </span>
+            {savingsCategoryContributed > 0 && (
+              <span className="layered-legend-item">
+                <i className="legend-swatch swatch-actual-inc" />
+                Transferred to Savings: <strong className="text-green">${savingsCategoryContributed.toFixed(2)}</strong>
+                {savingsGoalExceeded && (
+                  <small className="text-green" style={{ marginLeft: '0.3rem', fontWeight: 700 }}>
+                    (+${savingsGoalExceededAmt.toFixed(2)} over goal 🎉)
+                  </small>
+                )}
+              </span>
+            )}
             <span className="layered-legend-item">
               <i className="legend-swatch swatch-proj-max" />
               Projected Income Max: <strong>${projectedIncome.toFixed(0)}</strong>
             </span>
           </div>
 
-          {/* Explicit Overlap & Unbalanced Budget Flags */}
+          {/* Explicit Overlap, Unbalanced Budget & Extra Savings Flags */}
           {overlapFlags.length > 0 && (
             <div className="overlap-warnings-grid">
               {overlapFlags.map((flag) => (
                 <div
                   key={flag.id}
-                  className={`overlap-warning-card ${flag.severity === 'danger' ? 'overlap-danger' : 'overlap-warn'
-                    }`}
+                  className={`overlap-warning-card ${
+                    flag.severity === 'danger'
+                      ? 'overlap-danger'
+                      : flag.severity === 'success'
+                        ? 'overlap-success'
+                        : 'overlap-warn'
+                  }`}
                 >
-                  <AlertTriangle size={17} className="overlap-warn-icon" />
+                  {flag.severity === 'success' ? (
+                    <PiggyBank size={17} className="overlap-warn-icon" />
+                  ) : (
+                    <AlertTriangle size={17} className="overlap-warn-icon" />
+                  )}
                   <div className="overlap-warn-copy">
                     <strong>{flag.title}</strong>
                     <span>{flag.detail}</span>
@@ -3006,6 +3066,10 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
                     ) : spentDippingIntoSavings ? (
                       <span className="text-amber" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
                         <AlertTriangle size={11} /> Savings Warning
+                      </span>
+                    ) : savingsGoalExceeded ? (
+                      <span className="text-green" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                        <PiggyBank size={11} /> Extra Saved
                       </span>
                     ) : (
                       <span className="text-green" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
@@ -3082,7 +3146,9 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
                       ? `Over-Budgeted! Categories Exceed Projected Income by +$${budgetOverProjectedAmt.toFixed(2)}`
                       : spentDippingIntoSavings
                         ? `Spending Dipping $${spentDippingIntoSavingsAmt.toFixed(2)} Into Savings!`
-                        : `Balanced Budget — $${totalGreySavings.toFixed(2)} Preserved for Savings`}
+                        : savingsGoalExceeded
+                          ? `Saved Extra This Month! — $${savingsCategoryContributed.toFixed(2)} Transferred to Savings (+$${savingsGoalExceededAmt.toFixed(2)} Over Goal)`
+                          : `Balanced Budget — $${totalGreySavings.toFixed(2)} Preserved for Savings`}
                   </strong>
                   <small className="text-muted" style={{ display: 'block' }}>
                     Total Budgeted: <strong>${totalBudget.toFixed(2)}</strong> ($
@@ -4375,7 +4441,9 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
                                     title={
                                       tx.is_gift_revealed
                                         ? `Gift revealed on ${tx.gift_reveal_date}`
-                                        : `Surprise gift hidden from partner until ${tx.gift_reveal_date} (still counted in budget totals)`
+                                        : tx.is_savings_spend
+                                          ? `Surprise gift funded from savings — hidden from partner until ${tx.gift_reveal_date}`
+                                          : `Surprise gift hidden from partner until ${tx.gift_reveal_date} (still counted in budget totals)`
                                     }
                                   >
                                     <Gift size={11} />{' '}
@@ -4472,21 +4540,8 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
                                     <option value="__split__">✂️ Split across categories...</option>
                                     <option value="__custom__">+ Custom Category...</option>
                                   </select>
-                                  {Boolean(tx.is_cc_payment) ? (
-                                    <span
-                                      className="pill pill-amber"
-                                      style={{ fontSize: '0.68rem', alignSelf: 'flex-start', backgroundColor: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', borderColor: 'rgba(245, 158, 11, 0.3)' }}
-                                    >
-                                      <CreditCard size={11} /> CC Payoff — Excluded from Budget
-                                    </span>
-                                  ) : Boolean(tx.is_savings_spend) ? (
-                                    <span
-                                      className="pill pill-purple"
-                                      style={{ fontSize: '0.68rem', alignSelf: 'flex-start' }}
-                                    >
-                                      <PiggyBank size={11} /> Excluded from Monthly Budget
-                                    </span>
-                                  ) : (
+                                  {!tx.is_cc_payment &&
+                                    !tx.is_savings_spend &&
                                     tx.is_category_tracked === false && (
                                       <button
                                         type="button"
@@ -4496,8 +4551,7 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
                                       >
                                         <AlertTriangle size={11} /> Untracked — Set Budget
                                       </button>
-                                    )
-                                  )}
+                                    )}
                                 </div>
                               )}
                             </td>
@@ -4739,7 +4793,7 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
                                           </span>
                                           <InfoTip
                                             align="right"
-                                            text="Mark as a surprise gift: choose the category and delivery date (max 90 days). Counts in all budget sums, hidden from your partner's ledger until delivery."
+                                            text="Mark as a surprise gift: choose a budget category or take it out of Savings, and set a delivery date (max 90 days). Hidden from your partner's ledger & Savings tab until delivery."
                                           />
                                         </button>
                                         {Boolean(tx.is_gift) && (
@@ -7284,10 +7338,10 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
                 <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                   <Gift size={18} style={{ color: '#ec4899' }} />
                   {giftTx.is_gift ? 'Edit Gift Surprise' : 'Mark Transaction as Gift'}
-                  <InfoTip text="Gift transactions are treated like normal transactions and count in all budget totals, but remain hidden from your partner's ledger until the delivery/reveal date (up to 90 days from purchase)." />
+                  <InfoTip text="Gift transactions can come out of a monthly budget category or be taken out of Savings (Spent from Savings). They remain hidden from your partner's ledger and Savings list until the reveal date (up to 90 days from purchase)." />
                 </h3>
                 <p className="text-muted">
-                  Keep the surprise on the ledger until delivery while still accounting for it in your budget.
+                  Keep the surprise hidden until delivery — funded from either a monthly category or Savings.
                 </p>
               </div>
               <button
@@ -7316,8 +7370,8 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
 
               <div className="form-group" style={{ marginBottom: '0.9rem' }}>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                  Budget Category
-                  <InfoTip text="Choose which budget category this gift purchase comes out of (e.g. Gifts, Spending Money, or Shopping & Tech)." />
+                  Budget Category / Funding Source
+                  <InfoTip text="Choose which budget category this gift purchase comes out of, or choose Spent from Savings to take it out of savings (excluded from monthly living budgets)." />
                 </label>
                 <select
                   className="input"
@@ -7325,6 +7379,9 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
                   onChange={(e) => setGiftCategory(e.target.value)}
                   required
                 >
+                  <option value="Spent from Savings">
+                    🏦 Spent from Savings (Exclude from Monthly Budget)
+                  </option>
                   {availableCategories
                     .filter((c) => {
                       const lower = (c || '').trim().toLowerCase();
@@ -7341,7 +7398,44 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
                       </option>
                     ))}
                 </select>
+                {giftCategory === 'Spent from Savings' && (
+                  <small
+                    style={{
+                      display: 'block',
+                      marginTop: '0.35rem',
+                      color: '#a855f7',
+                      fontWeight: 500,
+                    }}
+                  >
+                    🏦 This gift will be funded from Savings (excluded from monthly budgets) and stays hidden from your partner on both the Budget ledger and Savings tab until the reveal date.
+                  </small>
+                )}
               </div>
+
+              {giftCategory === 'Spent from Savings' &&
+                accountsList.some((a) => isSavingsAcc(a)) && (
+                  <div className="form-group" style={{ marginBottom: '0.9rem' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                      Savings Account (Optional)
+                      <InfoTip text="Optionally tie this savings-funded gift to a specific savings or brokerage account in Savings Analytics." />
+                    </label>
+                    <select
+                      className="input"
+                      value={giftSavingsAccountId}
+                      onChange={(e) => setGiftSavingsAccountId(e.target.value)}
+                    >
+                      <option value="">Household Savings (General)</option>
+                      {accountsList
+                        .filter((a) => isSavingsAcc(a))
+                        .map((acc) => (
+                          <option key={acc.id} value={acc.id}>
+                            {acc.name}
+                            {acc.mask ? ` ••${acc.mask}` : ''}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                )}
 
               <div className="form-group" style={{ marginBottom: '0.9rem' }}>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
