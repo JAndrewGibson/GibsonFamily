@@ -3379,10 +3379,21 @@ def test_recurring_tasks_day_assignments_and_notifications(app_instance, client)
         sent_wed = check_and_dispatch_recurring_notifications(db, now_utc=wed_dt)
         assert sent_wed == 2
 
+    # Pause live auto-dispatch during GET /api/notifications so real wall-clock UTC time > 20:00 doesn't add today's reminder
+    client.put(
+        f"/api/hub/recurring-tasks/{task['id']}",
+        headers=h_alex,
+        json={"notify_enabled": False},
+    )
     alex_notifs = [n for n in client.get("/api/notifications", headers=h_alex).get_json()["notifications"] if n["notif_type"] == "recurring_task"]
     jordan_notifs = [n for n in client.get("/api/notifications", headers=h_jordan).get_json()["notifications"] if n["notif_type"] == "recurring_task"]
     assert len(alex_notifs) == 2  # Mon + Wed
     assert len(jordan_notifs) == 2  # Tue + Wed
+    client.put(
+        f"/api/hub/recurring-tasks/{task['id']}",
+        headers=h_alex,
+        json={"notify_enabled": True},
+    )
 
     # Complete task for Thursday 2026-11-26 before 20:00 -> should not notify
     comp_res = client.post(
@@ -3584,6 +3595,131 @@ def test_allocated_savings_vs_buffer_money_on_close_recap_and_badges(client):
     assert dec_badges["cushion_change_1000"]["unlocked"] is False
     assert dec_badges["cushion_change_2500"]["unlocked"] is False
     assert dec_badges["cushion_change_500"]["family"] == "Change under the cushions"
+
+
+def test_recap_runner_ups_prior_rollover_elapsed_nospend_and_monthly_badges(client):
+    res = client.post(
+        "/api/auth/partners",
+        json={
+            "household_name": "Gibson Household",
+            "starting_budget_month": "2026-10",
+            "partners": [
+                {"name": "Alex", "email": "alex.r2@gibson.local", "password": "ValidPassword123!", "monthly_fun_allowance": 200.0},
+                {"name": "Sam", "email": "sam.r2@gibson.local", "password": "ValidPassword123!", "monthly_fun_allowance": 200.0},
+            ],
+        },
+    )
+    assert res.status_code == 201
+    headers = {"Authorization": f"Bearer {res.get_json()['token']}"}
+
+    # Month 1 (2026-10): Initialize 2026-10 budgets, Alex spends $50 of $200 (+$150 rollover), Sam spends $0 of $200 (+$200 rollover).
+    for sm_cat in ["Alex's Spending Money", "Sam's Spending Money"]:
+        client.post(
+            "/api/finance/budgets",
+            headers=headers,
+            json={"budget_month": "2026-10", "category": sm_cat, "monthly_limit": 200.0, "allow_rollover": 1},
+        )
+    client.post(
+        "/api/finance/income",
+        headers=headers,
+        json={"source_name": "Oct Pay", "amount": 4000.0, "income_type": "payroll", "date": "2026-10-15"},
+    )
+    client.post(
+        "/api/finance/transactions",
+        headers=headers,
+        json={"name": "Bookstore", "amount": 50.0, "date": "2026-10-18", "category": "Alex's Spending Money"},
+    )
+    close_oct = client.post(
+        "/api/finance/close-month",
+        headers=headers,
+        json={"month": "2026-10"},
+    )
+    assert close_oct.status_code in (200, 201)
+    oct_recap = client.get("/api/finance/month-recap?month=2026-10", headers=headers).get_json()
+    assert oct_recap["month_name"] == "October"
+    assert oct_recap["is_closed"] is True
+    # First month -> no prior-month rollover yet!
+    assert oct_recap["rollover_summary"]["has_prior_rollover"] is False
+    # `closed_1` unlocked in October
+    oct_unlocked_ids = {b["id"] for b in oct_recap["month_unlocked_badges"]}
+    assert "closed_1" in oct_unlocked_ids
+
+    # Month 2 (2026-11): 3 non-rollover categories under limit (MVP + 2 runner-ups), 3 merchants, 3 purchases (biggest has a note)
+    for cat, lim in [("Groceries", 800.0), ("Dining Out", 400.0), ("Entertainment", 300.0)]:
+        client.post(
+            "/api/finance/budgets",
+            headers=headers,
+            json={"month": "2026-11", "category": cat, "monthly_limit": lim, "allow_rollover": 0},
+        )
+    client.post(
+        "/api/finance/income",
+        headers=headers,
+        json={"source_name": "Nov Pay", "amount": 4500.0, "income_type": "payroll", "date": "2026-11-15"},
+    )
+    # Trader Joe's x3 ($450 total), Coffee Bean x2 ($30 total), Target x1 ($290 with note)
+    for d, amt in [("2026-11-02", 150.0), ("2026-11-09", 160.0), ("2026-11-16", 140.0)]:
+        client.post(
+            "/api/finance/transactions",
+            headers=headers,
+            json={"name": "Trader Joe's", "amount": amt, "date": d, "category": "Groceries"},
+        )
+    for d in ["2026-11-04", "2026-11-11"]:
+        client.post(
+            "/api/finance/transactions",
+            headers=headers,
+            json={"name": "Coffee Bean", "amount": 15.0, "date": d, "category": "Dining Out"},
+        )
+    client.post(
+        "/api/finance/transactions",
+        headers=headers,
+        json={"name": "Target", "amount": 290.0, "date": "2026-11-20", "category": "Entertainment", "notes": "Thanksgiving hosting supplies"},
+    )
+
+    close_nov = client.post(
+        "/api/finance/close-month",
+        headers=headers,
+        json={"month": "2026-11"},
+    )
+    assert close_nov.status_code in (200, 201)
+    nov_recap = client.get("/api/finance/month-recap?month=2026-11", headers=headers).get_json()
+    assert nov_recap["month_name"] == "November"
+
+    # Merchant + 2 runner-ups
+    assert nov_recap["top_merchant"]["name"] == "Trader Joe's"
+    assert len(nov_recap["merchant_runner_ups"]) == 2
+    assert nov_recap["merchant_runner_ups"][0]["name"] == "Coffee Bean"
+    assert nov_recap["merchant_runner_ups"][0]["count"] == 2
+    assert nov_recap["merchant_runner_ups"][1]["name"] == "Target"
+
+    # Biggest purchase includes note + 2 runner-ups
+    assert nov_recap["biggest_purchase"]["name"] == "Target"
+    assert nov_recap["biggest_purchase"]["amount"] == 290.0
+    assert nov_recap["biggest_purchase"]["notes"] == "Thanksgiving hosting supplies"
+    assert len(nov_recap["biggest_purchase_runner_ups"]) == 2
+    assert nov_recap["biggest_purchase_runner_ups"][0]["amount"] == 160.0
+    assert nov_recap["biggest_purchase_runner_ups"][1]["amount"] == 150.0
+
+    # Budget MVP ("Dining Out": $400 - $30 = $370 saved) + 2 runner-ups ("Groceries": $350, "Entertainment": $10)
+    assert nov_recap["budget_mvp"]["category"] == "Dining Out"
+    assert len(nov_recap["budget_mvp_runner_ups"]) == 2
+    assert nov_recap["budget_mvp_runner_ups"][0]["category"] == "Groceries"
+    assert nov_recap["budget_mvp_runner_ups"][1]["category"] == "Entertainment"
+
+    # Prior rollover from October ($150 + $200 = $350) is detected, and total cumulative rollover is $350 + $400 = $750!
+    assert nov_recap["rollover_summary"]["has_prior_rollover"] is True
+    assert nov_recap["rollover_summary"]["total_prior_rollover_remaining"] == 350.0
+    assert nov_recap["rollover_summary"]["total_cumulative_rollover"] == 750.0
+
+    # `closed_1` was ALREADY unlocked in October, so it must NOT appear in November's `month_unlocked_badges`!
+    nov_unlocked_ids = {b["id"] for b in nov_recap["month_unlocked_badges"]}
+    assert "closed_1" not in nov_unlocked_ids
+    assert "rollover_streak_2" in nov_unlocked_ids
+
+    # Future month preview (2099-05): future days have NOT occurred yet -> 0 no-spend days!
+    fut_preview = client.get("/api/finance/month-recap?month=2099-05", headers=headers).get_json()
+    assert fut_preview["fun_facts"]["no_spend_days_count"] == 0
+    assert fut_preview["fun_facts"]["longest_no_spend_streak"] == 0
+
 
 
 

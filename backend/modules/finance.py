@@ -847,7 +847,7 @@ def _compute_rollover_data(
             for (ym, c) in (set(gross_by_ym_cat.keys()) | set(returns_by_ym_cat.keys()))
             if c == cat
         ]
-        candidates = [m for m in ([earliest_budget_ym] + tx_months) if m]
+        candidates = [m for m in (active_mb_months + [earliest_budget_ym] + tx_months) if m]
         starting_ym = get_starting_budget_month(db)
         if selected_month >= starting_ym:
             valid_candidates = [m for m in candidates if m >= starting_ym]
@@ -2012,6 +2012,21 @@ def _build_household_badge_showroom(
     is_target_month_closed = ym in closed_yms
     badges = _evaluate_badges_for_months(db, closed_yms, ym, this_leftover, longest_no_spend_streak)
 
+    prior_closed_yms = {m for m in closed_yms if m < ym}
+    prior_badges = _evaluate_badges_for_months(db, prior_closed_yms, "", {}, 0)
+    prior_map = {pb["id"]: pb for pb in prior_badges}
+    for b in badges:
+        pr = prior_map.get(b["id"])
+        earned_in_ym = bool(
+            is_target_month_closed
+            and pr is not None
+            and (
+                (not pr["unlocked"] and b["unlocked"])
+                or (b["is_repeatable"] and b["times_earned"] > pr["times_earned"])
+            )
+        )
+        b["unlocked_this_month"] = earned_in_ym
+
     if not is_target_month_closed:
         preview_badges = _evaluate_badges_for_months(
             db, closed_yms | {ym}, ym, this_leftover, longest_no_spend_streak, is_preview_mode=True
@@ -2036,9 +2051,13 @@ def _build_household_badge_showroom(
 
     milestones = [b for b in badges if b["unlocked"] and not b.get("is_shame")]
     shame_badges = [b for b in badges if b["unlocked"] and b.get("is_shame")]
+    month_unlocked_badges = [b for b in badges if b.get("unlocked_this_month")]
+    month_pending_badges = [b for b in badges if b.get("pending_unlock")]
     return {
         "milestones": milestones,
         "shame_badges": shame_badges,
+        "month_unlocked_badges": month_unlocked_badges,
+        "month_pending_badges": month_pending_badges,
         "badge_showroom": badges,
     }
 
@@ -2203,7 +2222,7 @@ def _build_algorithmic_month_recap(db, ym: str) -> dict:
 
     merchant_counts = {}
     merchant_totals = {}
-    biggest_purchase = None
+    purchase_candidates = []
 
     for tx in recap_shopping_txs:
         raw_name = (tx.get("merchant_name") or tx.get("name") or "Store").strip()
@@ -2212,22 +2231,49 @@ def _build_algorithmic_month_recap(db, ym: str) -> dict:
         merchant_totals[clean_name] = merchant_totals.get(clean_name, 0.0) + float(tx["amount"])
 
         amt = float(tx["amount"])
-        if biggest_purchase is None or amt > biggest_purchase["amount"]:
-            biggest_purchase = {
-                "name": clean_name,
-                "amount": round(amt, 2),
-                "date": tx["date"],
-                "category": tx.get("category") or "General",
-            }
+        purchase_candidates.append({
+            "id": tx.get("id") or 0,
+            "name": clean_name,
+            "amount": round(amt, 2),
+            "date": tx["date"],
+            "category": tx.get("category") or "General",
+            "notes": (tx.get("notes") or "").strip(),
+        })
+
+    sorted_purchases = sorted(
+        purchase_candidates,
+        key=lambda p: (p["amount"], p["date"] or "", p["id"]),
+        reverse=True,
+    )
+    biggest_purchase = sorted_purchases[0] if sorted_purchases else None
+    biggest_purchase_runner_ups = [
+        {**p, "rank": idx + 2}
+        for idx, p in enumerate(sorted_purchases[1:3])
+    ]
 
     top_merchant = None
+    merchant_runner_ups = []
     if merchant_counts:
-        top_m_name = max(merchant_counts.keys(), key=lambda k: (merchant_counts[k], merchant_totals[k]))
+        sorted_merchants = sorted(
+            merchant_counts.keys(),
+            key=lambda k: (merchant_counts[k], merchant_totals[k]),
+            reverse=True,
+        )
+        top_m_name = sorted_merchants[0]
         top_merchant = {
             "name": top_m_name,
             "count": merchant_counts[top_m_name],
             "total_spent": round(merchant_totals[top_m_name], 2),
         }
+        merchant_runner_ups = [
+            {
+                "rank": idx + 2,
+                "name": m_name,
+                "count": merchant_counts[m_name],
+                "total_spent": round(merchant_totals[m_name], 2),
+            }
+            for idx, m_name in enumerate(sorted_merchants[1:3])
+        ]
 
     # 5b. Daily & Cumulative Spending Timeline (by purchase date, excluding rent/fixed bills/subscriptions for peak & no-spend days)
     try:
@@ -2268,14 +2314,19 @@ def _build_algorithmic_month_recap(db, ym: str) -> dict:
         default=None,
     )
 
-    # 6. Budget MVP Category (Non-rollover, non-savings category with highest dollar surplus)
+    # 6. Budget MVP Category (Non-rollover, non-savings category with highest dollar surplus) & Runner-Ups
     budget_mvp = None
-    eligible_mvps = [
-        c for c in this_leftover["leftover_categories"]
-        if c["leftover"] > 0 and c["monthly_limit"] > 0 and not _is_savings_category_name(c["category"])
-    ]
+    budget_mvp_runner_ups = []
+    eligible_mvps = sorted(
+        [
+            c for c in this_leftover["leftover_categories"]
+            if c["leftover"] > 0 and c["monthly_limit"] > 0 and not _is_savings_category_name(c["category"])
+        ],
+        key=lambda c: (c["leftover"], c["monthly_limit"]),
+        reverse=True,
+    )
     if eligible_mvps:
-        best_mvp = max(eligible_mvps, key=lambda c: c["leftover"])
+        best_mvp = eligible_mvps[0]
         util_pct = round((best_mvp["spent"] / best_mvp["monthly_limit"]) * 100, 1)
         budget_mvp = {
             "category": best_mvp["category"],
@@ -2285,13 +2336,85 @@ def _build_algorithmic_month_recap(db, ym: str) -> dict:
             "utilization_pct": util_pct,
             "comment": f"{best_mvp['category']} came in ${best_mvp['leftover']:.2f} under limit ({util_pct:.0f}% utilized)!",
         }
+        budget_mvp_runner_ups = [
+            {
+                "rank": idx + 2,
+                "category": r_mvp["category"],
+                "saved": r_mvp["leftover"],
+                "monthly_limit": r_mvp["monthly_limit"],
+                "spent": r_mvp["spent"],
+                "utilization_pct": round((r_mvp["spent"] / r_mvp["monthly_limit"]) * 100, 1),
+            }
+            for idx, r_mvp in enumerate(eligible_mvps[1:3])
+        ]
 
-    # 7. Partner Spending Money & Rollovers
+    # 7. Partner Spending Money & Cumulative Rollovers (including any remaining rollover from previous months)
+    ro_all_txs = [
+        dict(r)
+        for r in db.execute(
+            """
+            SELECT t.*,
+                   COALESCE(NULLIF(t.budget_month, ''), substr(t.date, 1, 7)) AS budget_month
+            FROM transactions t
+            WHERE COALESCE(NULLIF(t.budget_month, ''), substr(t.date, 1, 7)) <= ?
+            """,
+            (ym,),
+        ).fetchall()
+    ]
+    ro_splits_map = {}
+    for sr in db.execute("SELECT * FROM transaction_splits").fetchall():
+        ro_splits_map.setdefault(sr["transaction_id"], []).append(dict(sr))
+    for tx_item in ro_all_txs:
+        tx_item["is_savings_spend"] = is_tx_savings_spend(tx_item)
+        tx_item["is_cc_payment"] = is_tx_cc_payment(tx_item)
+        tx_item["splits"] = ro_splits_map.get(tx_item["id"], [])
+
+    ro_all_incomes = [
+        dict(r)
+        for r in db.execute(
+            """
+            SELECT i.*,
+                   COALESCE(NULLIF(i.budget_month, ''), substr(i.date, 1, 7)) AS budget_month
+            FROM income_entries i
+            WHERE COALESCE(NULLIF(i.budget_month, ''), substr(i.date, 1, 7)) <= ?
+            """,
+            (ym,),
+        ).fetchall()
+    ]
+    cum_ro_data = _compute_rollover_data(db, ym, ro_all_txs, ro_all_incomes)
+    cum_ro_by_cat = cum_ro_data["by_category"]
+    cum_ro_by_cat_lower = {k.lower(): v for k, v in cum_ro_by_cat.items()}
+
+    total_prior_rollover_remaining = 0.0
+    total_cumulative_rollover = 0.0
+    for c_key, ro_entry in cum_ro_by_cat.items():
+        if not ro_entry.get("allow_rollover") or _resolve_category_type(c_key, cat_type_map) == "savings":
+            continue
+        r_in_val = float(ro_entry.get("rollover_in") or 0.0)
+        spent_from_ro_val = float(ro_entry.get("spent_from_rollover") or 0.0)
+        r_out_val = float(ro_entry.get("rollover_out") or 0.0)
+        prior_rem = round(max(0.0, r_in_val - spent_from_ro_val), 2)
+        if prior_rem > 0 and r_out_val > 0:
+            total_prior_rollover_remaining = round(total_prior_rollover_remaining + min(prior_rem, r_out_val), 2)
+        if r_out_val > 0:
+            total_cumulative_rollover = round(total_cumulative_rollover + r_out_val, 2)
+
+    rollover_summary = {
+        "has_prior_rollover": bool(total_prior_rollover_remaining > 0),
+        "total_prior_rollover_remaining": total_prior_rollover_remaining,
+        "total_cumulative_rollover": total_cumulative_rollover,
+    }
+
     partners = db.execute("SELECT id, name, avatar_color FROM partners ORDER BY id").fetchall()
     partner_rollovers = []
     for p in partners:
         sm_cat = resolve_partner_spending_money_category(db, p["name"])
         matched_ro = next((r for r in this_leftover["rollover_categories"] if r["category"].lower() == sm_cat.lower()), None)
+        cum_entry = cum_ro_by_cat_lower.get(sm_cat.lower())
+        r_in_p = round(float(cum_entry.get("rollover_in") or 0.0), 2) if cum_entry else 0.0
+        spent_ro_p = round(float(cum_entry.get("spent_from_rollover") or 0.0), 2) if cum_entry else 0.0
+        cum_out_p = round(float(cum_entry.get("rollover_out") or 0.0), 2) if cum_entry else (matched_ro["rollover_out"] if matched_ro else 0.0)
+        prior_rem_p = round(max(0.0, min(r_in_p - spent_ro_p, max(0.0, cum_out_p))), 2) if r_in_p > 0 else 0.0
         if matched_ro:
             partner_rollovers.append({
                 "partner_name": p["name"],
@@ -2300,6 +2423,9 @@ def _build_algorithmic_month_recap(db, ym: str) -> dict:
                 "monthly_limit": matched_ro["monthly_limit"],
                 "spent": matched_ro["spent"],
                 "rollover_out": matched_ro["rollover_out"],
+                "rollover_in": r_in_p,
+                "prior_rollover_remaining": prior_rem_p,
+                "cumulative_rollover_out": cum_out_p,
             })
         else:
             partner_rollovers.append({
@@ -2309,6 +2435,9 @@ def _build_algorithmic_month_recap(db, ym: str) -> dict:
                 "monthly_limit": 0.0,
                 "spent": 0.0,
                 "rollover_out": 0.0,
+                "rollover_in": r_in_p,
+                "prior_rollover_remaining": prior_rem_p,
+                "cumulative_rollover_out": cum_out_p,
             })
 
     # 8. Algorithmic Persona / Household Vibe
@@ -2406,10 +2535,12 @@ def _build_algorithmic_month_recap(db, ym: str) -> dict:
         "tx_count": dow_counts.get(fav_dow_name, 0),
     }
 
-    no_spend_days_count = sum(1 for d in daily_spending if d["daily_spent"] <= 0)
+    today_streak_cutoff = date.today().isoformat()
+    elapsed_daily_spending = [d for d in daily_spending if d["date"] <= today_streak_cutoff]
+    no_spend_days_count = sum(1 for d in elapsed_daily_spending if d["daily_spent"] <= 0)
     longest_no_spend_streak = 0
     cur_streak = 0
-    for d in daily_spending:
+    for d in elapsed_daily_spending:
         if d["daily_spent"] <= 0:
             cur_streak += 1
             if cur_streak > longest_no_spend_streak:
@@ -2611,6 +2742,8 @@ def _build_algorithmic_month_recap(db, ym: str) -> dict:
     )
     milestones = badge_data["milestones"]
     shame_badges = badge_data.get("shame_badges", [])
+    month_unlocked_badges = badge_data.get("month_unlocked_badges", [])
+    month_pending_badges = badge_data.get("month_pending_badges", [])
     badge_showroom = badge_data["badge_showroom"]
 
     # 10. Slide Deck Array (Spotify Wrapped stories format)
@@ -2717,7 +2850,9 @@ def _build_algorithmic_month_recap(db, ym: str) -> dict:
 
     return {
         "budget_month": ym,
+        "month_name": month_name,
         "month_label": month_label,
+        "is_closed": is_month_closed_flag,
         "recap_title": recap_title,
         "persona": persona,
         "overview": {
@@ -2749,16 +2884,22 @@ def _build_algorithmic_month_recap(db, ym: str) -> dict:
         },
         "top_categories": top_categories,
         "top_merchant": top_merchant,
+        "merchant_runner_ups": merchant_runner_ups,
         "biggest_purchase": biggest_purchase,
+        "biggest_purchase_runner_ups": biggest_purchase_runner_ups,
         "daily_spending": daily_spending,
         "peak_spending_day": peak_spending_day,
         "budget_mvp": budget_mvp,
+        "budget_mvp_runner_ups": budget_mvp_runner_ups,
         "partner_rollovers": partner_rollovers,
+        "rollover_summary": rollover_summary,
         "leftover_breakdown": this_leftover["leftover_categories"],
         "rollover_breakdown": this_leftover["rollover_categories"],
         "savings_goal_categories": this_leftover.get("savings_goal_categories", []),
         "fun_facts": fun_facts,
         "badge_showroom": badge_showroom,
+        "month_unlocked_badges": month_unlocked_badges,
+        "month_pending_badges": month_pending_badges,
         "badges_unlocked_count": len(milestones),
         "badges_total_count": len(badge_showroom),
         "milestones": milestones,

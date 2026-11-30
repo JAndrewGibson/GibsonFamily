@@ -36,6 +36,114 @@ function fmtSignedMoney(val) {
   return `${sign}$${Math.abs(num).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+const SLIDE_DURATION_MS = 11000;
+
+function useCountUp(target, duration = 720, triggerKey = 0) {
+  const numericTarget = Number(target || 0);
+  const [val, setVal] = useState(0);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      setVal(numericTarget);
+      return undefined;
+    }
+    let rafId = null;
+    const start = performance.now();
+    setVal(0);
+
+    const step = (now) => {
+      const elapsed = now - start;
+      const progress = Math.min(1, elapsed / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      if (progress < 1) {
+        setVal(numericTarget * eased);
+        rafId = requestAnimationFrame(step);
+      } else {
+        setVal(numericTarget);
+      }
+    };
+
+    rafId = requestAnimationFrame(step);
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [numericTarget, duration, triggerKey]);
+
+  return val;
+}
+
+function AnimatedMoney({ value, signed = false, prefix = '$', duration = 720, triggerKey = 0 }) {
+  const animated = useCountUp(value, duration, triggerKey);
+  if (signed) {
+    const targetNum = Number(value || 0);
+    const sign = targetNum > 0 ? '+' : targetNum < 0 ? '-' : '';
+    return `${sign}$${fmtMoney(Math.abs(animated))}`;
+  }
+  return `${prefix}${fmtMoney(animated)}`;
+}
+
+function AnimatedNumber({ value, decimals = 'auto', suffix = '%', duration = 720, triggerKey = 0 }) {
+  const targetNum = Number(value || 0);
+  const animated = useCountUp(targetNum, duration, triggerKey);
+  const decCount = decimals === 'auto' ? (Number.isInteger(targetNum) ? 0 : 1) : decimals;
+  return `${animated.toFixed(decCount)}${suffix}`;
+}
+
+function SteamTiltCard({ className = '', style = {}, children }) {
+  const cardRef = useRef(null);
+  const [tiltStyle, setTiltStyle] = useState({});
+  const [glarePos, setGlarePos] = useState({ x: 50, y: 20, opacity: 0 });
+
+  const handleMouseMove = (e) => {
+    if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) return;
+    const el = cardRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const relX = (e.clientX - rect.left) / rect.width;
+    const relY = (e.clientY - rect.top) / rect.height;
+    const rotY = (relX - 0.5) * 13;
+    const rotX = (0.5 - relY) * 13;
+    setTiltStyle({
+      transform: `perspective(860px) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) scale3d(1.026, 1.026, 1.026)`,
+      transition: 'transform 0.08s ease-out, box-shadow 0.2s ease',
+    });
+    setGlarePos({
+      x: Math.round(relX * 100),
+      y: Math.round(relY * 100),
+      opacity: 1,
+    });
+  };
+
+  const handleMouseLeave = () => {
+    setTiltStyle({
+      transform: 'perspective(860px) rotateX(0deg) rotateY(0deg) scale3d(1, 1, 1)',
+      transition: 'transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.42s ease',
+    });
+    setGlarePos((prev) => ({ ...prev, opacity: 0 }));
+  };
+
+  return (
+    <div
+      ref={cardRef}
+      className={`steam-tilt-card ${className}`.trim()}
+      style={{ ...style, ...tiltStyle }}
+      onMouseMove={handleMouseMove}
+      onMouseLeave={handleMouseLeave}
+    >
+      <div
+        className="steam-card-glare"
+        style={{
+          '--glare-x': `${glarePos.x}%`,
+          '--glare-y': `${glarePos.y}%`,
+          opacity: glarePos.opacity,
+        }}
+      />
+      {children}
+    </div>
+  );
+}
+
 function AnimatedMonthlySpendChart({ dailySpending = [], peakDay = null, totalBudget = 0 }) {
   const [hoveredDay, setHoveredDay] = useState(null);
   if (!Array.isArray(dailySpending) || dailySpending.length === 0) return null;
@@ -835,19 +943,27 @@ export default function MonthRecapModal({
 
   const ceremonyActive = ceremonyPhase !== 'done';
 
-  // Auto-advance slides every 6 seconds if playing (pause auto-advance during active badge slam ceremony)
+  // Auto-advance slides every 11 seconds if playing (pause during badge slam ceremony and stop on final poster)
   useEffect(() => {
     if (!isOpen || !isPlaying || loading || totalSlides === 0 || ceremonyActive) return;
+    if (slideIndex >= totalSlides - 1) {
+      setIsPlaying(false);
+      return undefined;
+    }
     timerRef.current = setTimeout(() => {
-      setSlideIndex((prev) => (prev + 1) % totalSlides);
-    }, 6000);
+      setSlideIndex((prev) => Math.min(prev + 1, totalSlides - 1));
+    }, SLIDE_DURATION_MS);
     return () => clearTimeout(timerRef.current);
   }, [isOpen, isPlaying, slideIndex, loading, totalSlides, ceremonyActive]);
 
   const badgeShowroom = recap?.badge_showroom || [];
-  const unlockedBadgesList = badgeShowroom.filter((b) => b.unlocked);
-  const unlockedPositiveList = unlockedBadgesList.filter((b) => !b.is_shame);
-  const unlockedShameList = unlockedBadgesList.filter((b) => b.is_shame);
+  const pendingBadgesList = recap?.month_pending_badges || badgeShowroom.filter((b) => !b.unlocked && b.pending_unlock);
+  const monthUnlockedBadges = recap?.is_closed
+    ? (recap?.month_unlocked_badges || [])
+    : [];
+  const slideEightBadges = recap?.is_closed ? monthUnlockedBadges : pendingBadgesList;
+  const unlockedPositiveList = monthUnlockedBadges.filter((b) => !b.is_shame);
+  const unlockedShameList = monthUnlockedBadges.filter((b) => b.is_shame);
   const ceremonyList = ceremonyMode === 'shame' ? unlockedShameList : unlockedPositiveList;
   const activeLevel = ceremonyPhase === 'done' || ceremonyPhase === 'intro' ? 0 : Math.min(5, slamIndex + 1);
   const isFadingOut = ceremonyPhase === 'collapsing';
@@ -866,25 +982,20 @@ export default function MonthRecapModal({
     }
   };
 
-  // Trigger Gamified Badge Slam Ceremony & Fireworks when entering Slide 7 (or Slide 5)
+  // Trigger Gamified Badge Slam Ceremony & Fireworks when entering Slide 8 (slideIndex === 7)
   useEffect(() => {
     if (!isOpen || loading) return;
-    if (slideIndex === 7 && unlockedBadgesList.length > 0) {
+    if (slideIndex === 7 && monthUnlockedBadges.length > 0) {
       if (unlockedPositiveList.length > 0) {
         startCeremony('positive', unlockedShameList.length > 0);
       } else if (unlockedShameList.length > 0) {
         startCeremony('shame', false);
       }
-    } else if (slideIndex === 5 && unlockedPositiveList.length > 0) {
-      setCeremonyMode('positive');
-      setChainShameAfter(false);
-      setFxBurstKey((k) => k + 1);
-      setCeremonyPhase('done');
     } else {
       setCeremonyPhase('done');
       setChainShameAfter(false);
     }
-  }, [isOpen, loading, slideIndex, unlockedPositiveList.length, unlockedShameList.length]);
+  }, [isOpen, loading, slideIndex, monthUnlockedBadges.length, unlockedPositiveList.length, unlockedShameList.length]);
 
   // Step through intro -> unlocked badges crashing down -> smooth 1.5s collapse & fade-out
   useEffect(() => {
@@ -942,12 +1053,16 @@ export default function MonthRecapModal({
 
   const handleNext = (e) => {
     e?.stopPropagation();
-    setSlideIndex((prev) => (prev < totalSlides - 1 ? prev + 1 : 0));
+    if (slideIndex >= totalSlides - 1) {
+      onClose();
+      return;
+    }
+    setSlideIndex((prev) => prev + 1);
   };
 
   const handlePrev = (e) => {
     e?.stopPropagation();
-    setSlideIndex((prev) => (prev > 0 ? prev - 1 : totalSlides - 1));
+    setSlideIndex((prev) => (prev > 0 ? prev - 1 : 0));
   };
 
   const persona = recap?.persona || {
@@ -963,15 +1078,8 @@ export default function MonthRecapModal({
   const funFacts = recap?.fun_facts || {};
   const bufferTooltip =
     'Buffer Money is your unallocated monthly surplus (earned inflow minus expenses and Savings category allocations). It stays in your checking account as a cash cushion and is NOT counted as allocated savings.';
-  const pendingBadgesList = badgeShowroom.filter((b) => !b.unlocked && b.pending_unlock);
-  const shameBadgesCount = badgeShowroom.filter((b) => b.is_shame).length;
-  const filteredBadges = badgeShowroom.filter((b) => {
-    if (badgeFilter === 'unlocked') return Boolean(b.unlocked);
-    if (badgeFilter === 'pending') return Boolean(!b.unlocked && b.pending_unlock);
-    if (badgeFilter === 'shame') return Boolean(b.is_shame);
-    if (badgeFilter === 'locked') return !b.unlocked;
-    return true;
-  });
+  const monthNameOnly =
+    recap?.month_name || (recap?.month_label ? recap.month_label.split(' ')[0] : 'Month');
 
   const isShameCeremonyActive =
     slideIndex === 7 &&
@@ -1012,11 +1120,11 @@ export default function MonthRecapModal({
           background: 'var(--bg-card)',
         }}
       >
-        {(slideIndex === 5 || slideIndex === 7) && unlockedBadgesList.length > 0 && (
+        {slideIndex === 7 && monthUnlockedBadges.length > 0 && (
           <RecapCelebrationFX
             burstKey={fxBurstKey}
-            mode={slideIndex === 7 ? ceremonyMode : 'positive'}
-            level={slideIndex === 7 ? Math.max(1, activeLevel) : 2}
+            mode={ceremonyMode}
+            level={Math.max(1, activeLevel)}
           />
         )}
         {slideIndex === 7 && ceremonyMode === 'shame' && activeLevel > 0 && (
@@ -1025,7 +1133,7 @@ export default function MonthRecapModal({
         {slideIndex === 7 && ceremonyMode === 'positive' && activeLevel >= 2 && (
           <PositiveBackdropOverlay level={activeLevel} isFadingOut={isFadingOut} />
         )}
-        {/* Top Header Overlay with Solid-to-Gradient Mask so Scrolled Content Never Collides with Bars/Title */}
+        {/* Top Header Overlay with Solid-to-Gradient Mask */}
         <div
           className="month-recap-top-header"
           style={{
@@ -1050,38 +1158,44 @@ export default function MonthRecapModal({
             {Array.from({ length: totalSlides }).map((_, i) => {
               const isCompleted = i < slideIndex;
               const isActive = i === slideIndex;
+              const isPaused = !isPlaying || ceremonyActive || slideIndex >= totalSlides - 1;
               return (
                 <div
                   key={i}
                   onClick={() => setSlideIndex(i)}
-                  className={`month-recap-progress-seg ${isCompleted || isActive ? 'is-filled' : ''}`}
+                  className={`month-recap-progress-seg ${isCompleted ? 'is-filled' : ''} ${isActive ? 'is-active' : ''}`}
                 >
-                  {isActive && isPlaying && (
-                    <div className="month-recap-progress-fill" />
+                  {isActive && (
+                    <div
+                      key={`fill-${slideIndex}`}
+                      className={`month-recap-progress-fill ${isPaused ? 'is-paused' : ''}`}
+                      style={{ animationDuration: `${SLIDE_DURATION_MS}ms` }}
+                    />
                   )}
                 </div>
               );
             })}
           </div>
 
-          {/* Top Controls (Month label, Play/Pause, Close) */}
+          {/* Top Controls (Play/Pause & Close — right aligned) */}
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'space-between',
+              justifyContent: 'flex-end',
               pointerEvents: 'auto',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-              <span className="month-recap-pill">
-                {recap?.month_label || selectedMonth} Recap
-              </span>
-            </div>
-
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
               <button
-                onClick={() => setIsPlaying((p) => !p)}
+                onClick={() => {
+                  if (!isPlaying && slideIndex >= totalSlides - 1) {
+                    setSlideIndex(0);
+                    setIsPlaying(true);
+                  } else {
+                    setIsPlaying((p) => !p);
+                  }
+                }}
                 className="month-recap-icon-btn"
                 title={isPlaying ? 'Pause recap' : 'Play recap'}
               >
@@ -1120,96 +1234,82 @@ export default function MonthRecapModal({
               <>
                 {/* SLIDE 0: Cover & Household Persona */}
                 {slideIndex === 0 && (
-                  <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.25rem' }}>
-                    <div className="recap-cover-pill">
-                      <Sparkles size={14} color="var(--amber)" />
-                      Household Financial Wrapped
-                    </div>
-
-                    <h1 className="recap-cover-title">
+                  <div key="slide-0" style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.25rem' }}>
+                    <h1 className="recap-cover-title recap-panel-enter">
                       {recap?.month_label}
                     </h1>
 
-                    <div
-                      className="recap-persona-card"
-                      style={{
-                        padding: '1.75rem 1.5rem',
-                        borderRadius: '20px',
-                        background: persona.theme_gradient,
-                        border: '1px solid rgba(255, 255, 255, 0.2)',
-                        width: '100%',
-                        maxWidth: '380px',
-                      }}
-                    >
-                      <div style={{ fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'rgba(255,255,255,0.85)', fontWeight: 700 }}>
-                        YOUR HOUSEHOLD ARCHETYPE
-                      </div>
-                      <div style={{ fontSize: '1.8rem', fontWeight: 900, color: '#fff', marginTop: '0.3rem', letterSpacing: '-0.02em' }}>
-                        {persona.title}
-                      </div>
-                      <div style={{ fontSize: '0.9rem', fontWeight: 600, color: '#fef08a', marginTop: '0.2rem' }}>
-                        {persona.tagline}
-                      </div>
-                      <p style={{ margin: '0.85rem 0 0 0', fontSize: '0.86rem', color: 'rgba(255,255,255,0.92)', lineHeight: 1.45 }}>
-                        {persona.description}
-                      </p>
-                    </div>
-
-                    <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                      Tap anywhere or click Next to explore your recap →
+                    <div className="recap-panel-enter recap-delay-1" style={{ width: '100%', maxWidth: '380px' }}>
+                      <SteamTiltCard
+                        className="recap-persona-card"
+                        style={{
+                          padding: '1.75rem 1.5rem',
+                          borderRadius: '20px',
+                          background: persona.theme_gradient,
+                          border: '1px solid rgba(255, 255, 255, 0.2)',
+                          width: '100%',
+                        }}
+                      >
+                        <div style={{ fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'rgba(255,255,255,0.85)', fontWeight: 700 }}>
+                          YOUR HOUSEHOLD ARCHETYPE
+                        </div>
+                        <div style={{ fontSize: '1.8rem', fontWeight: 900, color: '#fff', marginTop: '0.3rem', letterSpacing: '-0.02em' }}>
+                          {persona.title}
+                        </div>
+                        <div style={{ fontSize: '0.9rem', fontWeight: 600, color: '#fef08a', marginTop: '0.2rem' }}>
+                          {persona.tagline}
+                        </div>
+                        <p style={{ margin: '0.85rem 0 0 0', fontSize: '0.86rem', color: 'rgba(255,255,255,0.92)', lineHeight: 1.45 }}>
+                          {persona.description}
+                        </p>
+                      </SteamTiltCard>
                     </div>
                   </div>
                 )}
 
                 {/* SLIDE 1: Inflow, Outflow & Trends */}
                 {slideIndex === 1 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-                    <div style={{ textAlign: 'center' }}>
-                      <span
-                        style={{
-                          fontSize: '0.75rem',
-                          fontWeight: 700,
-                          textTransform: 'uppercase',
-                          color: 'var(--text-muted)',
-                          letterSpacing: '0.06em',
-                        }}
-                      >
-                        THE BOTTOM LINE
-                      </span>
-                      <h2 style={{ margin: '0.2rem 0 0 0', fontSize: '1.65rem', fontWeight: 800 }}>
+                  <div key="slide-1" style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
+                    <div className="recap-panel-enter" style={{ textAlign: 'center' }}>
+                      <h2 style={{ margin: 0, fontSize: '1.65rem', fontWeight: 800 }}>
                         Inflow & Outflow
                       </h2>
                     </div>
 
                     {/* Net Cash Flow Card */}
-                    <div
-                      style={{
-                        background: 'linear-gradient(135deg, rgba(6, 182, 212, 0.15) 0%, rgba(16, 185, 129, 0.15) 100%)',
-                        border: '1px solid rgba(6, 182, 212, 0.4)',
-                        borderRadius: '16px',
-                        padding: '1.25rem',
-                        textAlign: 'center',
-                      }}
-                    >
-                      <div style={{ fontSize: '0.78rem', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 600 }}>
-                        Net Cash Flow
-                      </div>
-                      <div style={{ fontSize: '2.2rem', fontWeight: 900, color: Number(overview.net_cashflow) >= 0 ? '#10b981' : '#f43f5e', marginTop: '0.2rem' }}>
-                        {fmtSignedMoney(overview.net_cashflow)}
-                      </div>
-                      <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
-                        Allocated Savings Rate: <strong style={{ color: 'var(--text-main)' }}>{overview.savings_rate_pct ?? 0}%</strong>
-                      </div>
+                    <div className="recap-panel-enter recap-delay-1">
+                      <SteamTiltCard
+                        style={{
+                          background: 'linear-gradient(135deg, rgba(6, 182, 212, 0.15) 0%, rgba(16, 185, 129, 0.15) 100%)',
+                          border: '1px solid rgba(6, 182, 212, 0.4)',
+                          borderRadius: '16px',
+                          padding: '1.25rem',
+                          textAlign: 'center',
+                        }}
+                      >
+                        <div style={{ fontSize: '0.78rem', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 600 }}>
+                          Net Cash Flow
+                        </div>
+                        <div style={{ fontSize: '2.2rem', fontWeight: 900, color: Number(overview.net_cashflow) >= 0 ? '#10b981' : '#f43f5e', marginTop: '0.2rem' }}>
+                          <AnimatedMoney value={overview.net_cashflow} signed triggerKey={slideIndex} />
+                        </div>
+                        <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
+                          Allocated Savings Rate:{' '}
+                          <strong style={{ color: 'var(--text-main)' }}>
+                            <AnimatedNumber value={overview.savings_rate_pct ?? 0} decimals="auto" suffix="%" triggerKey={slideIndex} />
+                          </strong>
+                        </div>
+                      </SteamTiltCard>
                     </div>
 
                     {/* Allocated Savings vs Buffer Money Split */}
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.85rem' }}>
+                    <div className="recap-panel-enter recap-delay-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.85rem' }}>
                       <div style={{ background: 'rgba(16, 185, 129, 0.08)', padding: '0.85rem 0.95rem', borderRadius: '12px', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
                         <div style={{ fontSize: '0.7rem', color: '#10b981', textTransform: 'uppercase', fontWeight: 700 }}>
                           Allocated to Savings
                         </div>
                         <div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#10b981', marginTop: '0.18rem' }}>
-                          ${fmtMoney(overview.allocated_to_savings)}
+                          <AnimatedMoney value={overview.allocated_to_savings} triggerKey={slideIndex} />
                         </div>
                         <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
                           Counted in Savings category
@@ -1222,7 +1322,7 @@ export default function MonthRecapModal({
                           <InfoTip text={bufferTooltip} size={13} align="right" />
                         </div>
                         <div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#06b6d4', marginTop: '0.18rem' }}>
-                          ${fmtMoney(overview.buffer_money)}
+                          <AnimatedMoney value={overview.buffer_money} triggerKey={slideIndex} />
                         </div>
                         <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
                           Surplus • Not in savings
@@ -1231,13 +1331,13 @@ export default function MonthRecapModal({
                     </div>
 
                     {/* Income vs Spent Grid */}
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.85rem' }}>
+                    <div className="recap-panel-enter recap-delay-3" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.85rem' }}>
                       <div style={{ background: 'var(--bg-panel)', padding: '1rem', borderRadius: '12px', border: '1px solid var(--border)' }}>
                         <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>
                           Earned Inflow
                         </div>
                         <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#10b981', marginTop: '0.2rem' }}>
-                          ${fmtMoney(overview.total_income)}
+                          <AnimatedMoney value={overview.total_income} triggerKey={slideIndex} />
                         </div>
                         {Number(overview.projected_income || 0) > 0 && (
                           <div style={{ fontSize: '0.72rem', color: overview.exceeded_income_projection ? '#10b981' : 'var(--text-muted)', marginTop: '0.2rem', fontWeight: overview.exceeded_income_projection ? 700 : 400 }}>
@@ -1259,7 +1359,7 @@ export default function MonthRecapModal({
                           Total Spent
                         </div>
                         <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#f43f5e', marginTop: '0.2rem' }}>
-                          ${fmtMoney(overview.total_spent)}
+                          <AnimatedMoney value={overview.total_spent} triggerKey={slideIndex} />
                         </div>
                         <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
                           of ${fmtMoney(overview.total_budget)} limit
@@ -1268,60 +1368,55 @@ export default function MonthRecapModal({
                     </div>
 
                     {/* Key Trends (MoM and YoY) Highlight Pill Cards */}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.25rem' }}>
-                      {trends.mom_spend_trend && (
-                        <div className="recap-trend-pill is-indigo">
-                          {trends.mom_spend_trend.includes('down') ? (
-                            <TrendingDown size={18} color="#10b981" />
-                          ) : (
-                            <TrendingUp size={18} color="#f43f5e" />
-                          )}
-                          <span>{trends.mom_spend_trend}</span>
-                        </div>
-                      )}
+                    {(trends.mom_spend_trend || trends.yoy_spend_trend) && (
+                      <div className="recap-panel-enter recap-delay-4" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                        {trends.mom_spend_trend && (
+                          <div className="recap-trend-pill is-indigo">
+                            {trends.mom_spend_trend.includes('down') ? (
+                              <TrendingDown size={18} color="#10b981" />
+                            ) : (
+                              <TrendingUp size={18} color="#f43f5e" />
+                            )}
+                            <span>{trends.mom_spend_trend}</span>
+                          </div>
+                        )}
 
-                      {trends.yoy_spend_trend && (
-                        <div className="recap-trend-pill is-green">
-                          <Award size={18} color="#10b981" />
-                          <span>{trends.yoy_spend_trend}</span>
-                        </div>
-                      )}
+                        {trends.yoy_spend_trend && (
+                          <div className="recap-trend-pill is-green">
+                            <Award size={18} color="#10b981" />
+                            <span>{trends.yoy_spend_trend}</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="recap-panel-enter recap-delay-4">
+                      <AnimatedMonthlySpendChart
+                        key={`spend-chart-${recap?.budget_month}-${slideIndex}`}
+                        dailySpending={recap?.daily_spending}
+                        peakDay={recap?.peak_spending_day}
+                        totalBudget={overview.total_budget}
+                      />
                     </div>
-
-                    <AnimatedMonthlySpendChart
-                      key={`spend-chart-${recap?.budget_month}-${slideIndex}`}
-                      dailySpending={recap?.daily_spending}
-                      peakDay={recap?.peak_spending_day}
-                      totalBudget={overview.total_budget}
-                    />
                   </div>
                 )}
 
-                {/* SLIDE 2: Top Spending Categories (Spotify Top Tracks Style) */}
+                {/* SLIDE 2: Top Spending Categories */}
                 {slideIndex === 2 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
-                    <div style={{ textAlign: 'center' }}>
-                      <span
-                        style={{
-                          fontSize: '0.75rem',
-                          fontWeight: 700,
-                          textTransform: 'uppercase',
-                          color: 'var(--text-muted)',
-                          letterSpacing: '0.06em',
-                        }}
-                      >
-                        HEAVY HITTERS
-                      </span>
-                      <h2 style={{ margin: '0.2rem 0 0 0', fontSize: '1.65rem', fontWeight: 800 }}>
+                  <div key="slide-2" style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
+                    <div className="recap-panel-enter" style={{ textAlign: 'center' }}>
+                      <h2 style={{ margin: 0, fontSize: '1.65rem', fontWeight: 800 }}>
                         Top Categories
                       </h2>
                     </div>
 
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-                      {recap?.top_categories?.map((cat) => (
+                      {recap?.top_categories?.map((cat, idx) => (
                         <div
                           key={cat.category}
+                          className="recap-panel-enter"
                           style={{
+                            animationDelay: `${40 + idx * 55}ms`,
                             background: 'var(--bg-panel)',
                             border: '1px solid var(--border)',
                             borderRadius: '12px',
@@ -1347,7 +1442,7 @@ export default function MonthRecapModal({
                             </div>
                             <div style={{ textAlign: 'right' }}>
                               <span style={{ fontWeight: 800, fontSize: '0.95rem', color: 'var(--text-main)' }}>
-                                ${fmtMoney(cat.spent)}
+                                <AnimatedMoney value={cat.spent} triggerKey={slideIndex} />
                               </span>
                               <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginLeft: '0.4rem' }}>
                                 ({cat.pct}%)
@@ -1355,14 +1450,16 @@ export default function MonthRecapModal({
                             </div>
                           </div>
 
-                          {/* Progress Bar */}
+                          {/* Sliding Animated Progress Bar */}
                           <div style={{ height: '5px', background: 'rgba(148, 163, 184, 0.25)', borderRadius: '3px', overflow: 'hidden' }}>
                             <div
+                              className="recap-cat-bar-fill"
                               style={{
                                 width: `${Math.min(cat.pct, 100)}%`,
                                 height: '100%',
                                 background: cat.color || '#6366f1',
                                 borderRadius: '3px',
+                                animationDelay: `${80 + idx * 65}ms`,
                               }}
                             />
                           </div>
@@ -1372,6 +1469,7 @@ export default function MonthRecapModal({
 
                     {recap?.top_categories?.[0] && (
                       <div
+                        className="recap-panel-enter recap-delay-3"
                         style={{
                           padding: '0.75rem 1rem',
                           background: 'var(--bg-panel)',
@@ -1383,82 +1481,145 @@ export default function MonthRecapModal({
                         }}
                       >
                         💡 Your #1 spot was <strong>{recap.top_categories[0].category}</strong>, accounting for{' '}
-                        <strong>{recap.top_categories[0].pct}%</strong> of all spending.
+                        <strong>
+                          <AnimatedNumber value={recap.top_categories[0].pct} decimals={1} suffix="%" triggerKey={slideIndex} />
+                        </strong>{' '}
+                        of all spending.
                       </div>
                     )}
                   </div>
                 )}
 
-                {/* SLIDE 3: Merchant Spotlight & Biggest Splash */}
+                {/* SLIDE 3: Favorites & Splashes */}
                 {slideIndex === 3 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-                    <div style={{ textAlign: 'center' }}>
-                      <span
-                        style={{
-                          fontSize: '0.75rem',
-                          fontWeight: 700,
-                          textTransform: 'uppercase',
-                          color: 'var(--text-muted)',
-                          letterSpacing: '0.06em',
-                        }}
-                      >
-                        MERCHANT SPOTLIGHT
-                      </span>
-                      <h2 style={{ margin: '0.2rem 0 0 0', fontSize: '1.65rem', fontWeight: 800 }}>
+                  <div key="slide-3" style={{ display: 'flex', flexDirection: 'column', gap: '1.05rem' }}>
+                    <div className="recap-panel-enter" style={{ textAlign: 'center' }}>
+                      <h2 style={{ margin: 0, fontSize: '1.65rem', fontWeight: 800 }}>
                         Favorites & Splashes
                       </h2>
                     </div>
 
-                    {/* Top Merchant */}
+                    {/* Top Merchant + Runner-Ups */}
                     {recap?.top_merchant ? (
-                      <div
-                        style={{
-                          background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(236, 72, 153, 0.15) 100%)',
-                          border: '1px solid rgba(245, 158, 11, 0.4)',
-                          borderRadius: '16px',
-                          padding: '1.25rem',
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--amber)', fontSize: '0.76rem', textTransform: 'uppercase', fontWeight: 700 }}>
-                          <Flame size={16} />
-                          MOST FREQUENTED SPOT
-                        </div>
-                        <div className="recap-highlight-title" style={{ fontSize: '1.6rem', fontWeight: 900, marginTop: '0.35rem' }}>
-                          {recap.top_merchant.name}
-                        </div>
-                        <div className="recap-highlight-amber-accent" style={{ fontSize: '0.9rem', marginTop: '0.25rem', fontWeight: 600 }}>
-                          Visited {recap.top_merchant.count} times this month (${fmtMoney(recap.top_merchant.total_spent)} total)
-                        </div>
-                        <div className="recap-highlight-sub" style={{ fontSize: '0.8rem', marginTop: '0.4rem' }}>
-                          You are practically on a first-name basis here! 🛒
-                        </div>
+                      <div className="recap-panel-enter recap-delay-1" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                        <SteamTiltCard
+                          style={{
+                            background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(236, 72, 153, 0.15) 100%)',
+                            border: '1px solid rgba(245, 158, 11, 0.4)',
+                            borderRadius: '16px',
+                            padding: '1.15rem 1.25rem',
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--amber)', fontSize: '0.76rem', textTransform: 'uppercase', fontWeight: 700 }}>
+                            <Flame size={16} />
+                            MOST FREQUENTED SPOT
+                          </div>
+                          <div className="recap-highlight-title" style={{ fontSize: '1.55rem', fontWeight: 900, marginTop: '0.3rem' }}>
+                            {recap.top_merchant.name}
+                          </div>
+                          <div className="recap-highlight-amber-accent" style={{ fontSize: '0.88rem', marginTop: '0.2rem', fontWeight: 600 }}>
+                            Visited {recap.top_merchant.count} {recap.top_merchant.count === 1 ? 'time' : 'times'} this month (${fmtMoney(recap.top_merchant.total_spent)} total)
+                          </div>
+                          <div className="recap-highlight-sub" style={{ fontSize: '0.78rem', marginTop: '0.32rem' }}>
+                            You are practically on a first-name basis here! 🛒
+                          </div>
+                        </SteamTiltCard>
+
+                        {recap?.merchant_runner_ups?.length > 0 && (
+                          <div
+                            style={{
+                              background: 'var(--bg-panel)',
+                              border: '1px solid var(--border)',
+                              borderRadius: '12px',
+                              padding: '0.65rem 0.9rem',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '0.38rem',
+                            }}
+                          >
+                            <div style={{ fontSize: '0.68rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', fontWeight: 700 }}>
+                              Runner-Up Spots
+                            </div>
+                            {recap.merchant_runner_ups.map((m) => (
+                              <div key={m.name} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.82rem', gap: '0.5rem' }}>
+                                <span style={{ fontWeight: 600, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  <span style={{ color: 'var(--text-muted)', marginRight: '0.4rem', fontWeight: 700 }}>#{m.rank}</span>
+                                  {m.name}
+                                </span>
+                                <span style={{ color: 'var(--text-muted)', fontSize: '0.78rem', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                                  {m.count}× • <strong style={{ color: 'var(--text-main)' }}>${fmtMoney(m.total_spent)}</strong>
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     ) : null}
 
-                    {/* Biggest Single Splash */}
+                    {/* Biggest Single Splash + Runner-Ups */}
                     {recap?.biggest_purchase ? (
-                      <div
-                        style={{
-                          background: 'var(--bg-panel)',
-                          border: '1px solid var(--border)',
-                          borderRadius: '16px',
-                          padding: '1.15rem',
-                        }}
-                      >
-                        <div style={{ fontSize: '0.74rem', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 600 }}>
-                          BIGGEST SINGLE PURCHASE
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '0.35rem' }}>
-                          <div style={{ fontWeight: 800, fontSize: '1.15rem' }}>
-                            {recap.biggest_purchase.name}
+                      <div className="recap-panel-enter recap-delay-2" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                        <SteamTiltCard
+                          style={{
+                            background: 'var(--bg-panel)',
+                            border: '1px solid var(--border)',
+                            borderRadius: '16px',
+                            padding: '1.1rem 1.2rem',
+                          }}
+                        >
+                          <div style={{ fontSize: '0.74rem', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 600 }}>
+                            BIGGEST SINGLE PURCHASE
                           </div>
-                          <div style={{ fontSize: '1.3rem', fontWeight: 900, color: '#f43f5e' }}>
-                            ${fmtMoney(recap.biggest_purchase.amount)}
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '0.35rem', gap: '0.65rem' }}>
+                            <div style={{ fontWeight: 800, fontSize: '1.15rem' }}>
+                              {recap.biggest_purchase.name}
+                            </div>
+                            <div style={{ fontSize: '1.3rem', fontWeight: 900, color: '#f43f5e', flexShrink: 0 }}>
+                              ${fmtMoney(recap.biggest_purchase.amount)}
+                            </div>
                           </div>
-                        </div>
-                        <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
-                          Logged on {recap.biggest_purchase.date} in {recap.biggest_purchase.category}
-                        </div>
+                          {recap.biggest_purchase.notes ? (
+                            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontStyle: 'italic', marginTop: '0.3rem' }}>
+                              “{recap.biggest_purchase.notes}”
+                            </div>
+                          ) : null}
+                        </SteamTiltCard>
+
+                        {recap?.biggest_purchase_runner_ups?.length > 0 && (
+                          <div
+                            style={{
+                              background: 'var(--bg-panel)',
+                              border: '1px solid var(--border)',
+                              borderRadius: '12px',
+                              padding: '0.65rem 0.9rem',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '0.38rem',
+                            }}
+                          >
+                            <div style={{ fontSize: '0.68rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', fontWeight: 700 }}>
+                              Runner-Up Purchases
+                            </div>
+                            {recap.biggest_purchase_runner_ups.map((p, idx) => (
+                              <div key={`${p.id || idx}-${p.name}`} style={{ display: 'flex', flexDirection: 'column', gap: '0.1rem' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.82rem', gap: '0.5rem' }}>
+                                  <span style={{ fontWeight: 600, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                    <span style={{ color: 'var(--text-muted)', marginRight: '0.4rem', fontWeight: 700 }}>#{p.rank}</span>
+                                    {p.name}
+                                  </span>
+                                  <strong style={{ color: '#f43f5e', fontSize: '0.82rem', flexShrink: 0 }}>
+                                    ${fmtMoney(p.amount)}
+                                  </strong>
+                                </div>
+                                {p.notes ? (
+                                  <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', fontStyle: 'italic', paddingLeft: '1.45rem' }}>
+                                    “{p.notes}”
+                                  </div>
+                                ) : null}
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     ) : null}
                   </div>
@@ -1466,58 +1627,79 @@ export default function MonthRecapModal({
 
                 {/* SLIDE 4: Budget MVPs & Rollover Heroes */}
                 {slideIndex === 4 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-                    <div style={{ textAlign: 'center' }}>
-                      <span
-                        style={{
-                          fontSize: '0.75rem',
-                          fontWeight: 700,
-                          textTransform: 'uppercase',
-                          color: 'var(--text-muted)',
-                          letterSpacing: '0.06em',
-                        }}
-                      >
-                        WINS & SAVINGS
-                      </span>
-                      <h2 style={{ margin: '0.2rem 0 0 0', fontSize: '1.65rem', fontWeight: 800 }}>
+                  <div key="slide-4" style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
+                    <div className="recap-panel-enter" style={{ textAlign: 'center' }}>
+                      <h2 style={{ margin: 0, fontSize: '1.65rem', fontWeight: 800 }}>
                         Budget MVPs & Rollovers
                       </h2>
                     </div>
 
-                    {/* Budget MVP Category */}
+                    {/* Budget MVP Category + Runner-Ups */}
                     {recap?.budget_mvp ? (
-                      <div
-                        style={{
-                          background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.15) 0%, rgba(6, 182, 212, 0.15) 100%)',
-                          border: '1px solid rgba(16, 185, 129, 0.4)',
-                          borderRadius: '16px',
-                          padding: '1.25rem',
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--green)', fontSize: '0.76rem', textTransform: 'uppercase', fontWeight: 700 }}>
-                          <Award size={16} />
-                          BUDGET MVP OF THE MONTH
-                        </div>
-                        <div className="recap-highlight-title" style={{ fontSize: '1.6rem', fontWeight: 900, marginTop: '0.35rem' }}>
-                          {recap.budget_mvp.category}
-                        </div>
-                        <div className="recap-highlight-green-accent" style={{ fontSize: '1.05rem', fontWeight: 700, marginTop: '0.2rem' }}>
-                          +${fmtMoney(recap.budget_mvp.saved)} Under Limit!
-                        </div>
-                        <div className="recap-highlight-sub" style={{ fontSize: '0.82rem', marginTop: '0.35rem' }}>
-                          {recap.budget_mvp.comment}
-                        </div>
+                      <div className="recap-panel-enter recap-delay-1" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                        <SteamTiltCard
+                          style={{
+                            background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.15) 0%, rgba(6, 182, 212, 0.15) 100%)',
+                            border: '1px solid rgba(16, 185, 129, 0.4)',
+                            borderRadius: '16px',
+                            padding: '1.2rem 1.25rem',
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--green)', fontSize: '0.76rem', textTransform: 'uppercase', fontWeight: 700 }}>
+                            <Award size={16} />
+                            BUDGET MVP OF THE MONTH
+                          </div>
+                          <div className="recap-highlight-title" style={{ fontSize: '1.55rem', fontWeight: 900, marginTop: '0.3rem' }}>
+                            {recap.budget_mvp.category}
+                          </div>
+                          <div className="recap-highlight-green-accent" style={{ fontSize: '1.02rem', fontWeight: 700, marginTop: '0.18rem' }}>
+                            +${fmtMoney(recap.budget_mvp.saved)} Under Limit!
+                          </div>
+                          <div className="recap-highlight-sub" style={{ fontSize: '0.8rem', marginTop: '0.3rem' }}>
+                            {recap.budget_mvp.comment}
+                          </div>
+                        </SteamTiltCard>
+
+                        {recap?.budget_mvp_runner_ups?.length > 0 && (
+                          <div
+                            style={{
+                              background: 'var(--bg-panel)',
+                              border: '1px solid var(--border)',
+                              borderRadius: '12px',
+                              padding: '0.65rem 0.9rem',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '0.38rem',
+                            }}
+                          >
+                            <div style={{ fontSize: '0.68rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', fontWeight: 700 }}>
+                              MVP Runner-Ups
+                            </div>
+                            {recap.budget_mvp_runner_ups.map((r) => (
+                              <div key={r.category} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.82rem', gap: '0.5rem' }}>
+                                <span style={{ fontWeight: 600 }}>
+                                  <span style={{ color: 'var(--text-muted)', marginRight: '0.4rem', fontWeight: 700 }}>#{r.rank}</span>
+                                  {r.category}
+                                </span>
+                                <strong style={{ color: '#10b981', fontSize: '0.82rem' }}>
+                                  +${fmtMoney(r.saved)} under limit
+                                </strong>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     ) : null}
 
                     {/* Partner Spending Money Rollover Carryovers */}
-                    <div>
+                    <div className="recap-panel-enter recap-delay-2">
                       <div style={{ fontSize: '0.76rem', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 600, marginBottom: '0.5rem' }}>
                         PARTNER SPENDING MONEY ROLLOVERS
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                         {recap?.partner_rollovers?.map((p) => {
                           const hasPositive = p.rollover_out > 0;
+                          const hasPriorRem = Number(p.prior_rollover_remaining || 0) > 0;
                           return (
                             <div
                               key={p.partner_name}
@@ -1529,6 +1711,7 @@ export default function MonthRecapModal({
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'space-between',
+                                gap: '0.5rem',
                               }}
                             >
                               <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
@@ -1544,6 +1727,7 @@ export default function MonthRecapModal({
                                     color: '#fff',
                                     fontSize: '0.8rem',
                                     fontWeight: 700,
+                                    flexShrink: 0,
                                   }}
                                 >
                                   {p.partner_name[0]}
@@ -1560,12 +1744,45 @@ export default function MonthRecapModal({
                                   {fmtSignedMoney(p.rollover_out)}
                                 </div>
                                 <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                                  {hasPositive ? 'rolls forward' : 'carryover'}
+                                  {hasPositive ? 'this month' : 'carryover'}
                                 </div>
+                                {hasPriorRem && (
+                                  <div style={{ fontSize: '0.7rem', color: '#06b6d4', fontWeight: 600, marginTop: '0.1rem' }}>
+                                    Total rolling over: ${fmtMoney(p.cumulative_rollover_out)}
+                                  </div>
+                                )}
                               </div>
                             </div>
                           );
                         })}
+
+                        {recap?.rollover_summary?.has_prior_rollover && (
+                          <div
+                            style={{
+                              background: 'rgba(99, 102, 241, 0.1)',
+                              border: '1px solid rgba(99, 102, 241, 0.35)',
+                              borderRadius: '12px',
+                              padding: '0.75rem 1rem',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: '0.75rem',
+                              flexWrap: 'wrap',
+                            }}
+                          >
+                            <div>
+                              <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                                Total Cumulative Rollover Forward
+                              </div>
+                              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                                Includes ${fmtMoney(recap.rollover_summary.total_prior_rollover_remaining)} remaining from prior months
+                              </div>
+                            </div>
+                            <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#818cf8' }}>
+                              +${fmtMoney(recap.rollover_summary.total_cumulative_rollover)}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -1573,48 +1790,40 @@ export default function MonthRecapModal({
 
                 {/* SLIDE 5: Allocated Savings & Buffer Money Celebration */}
                 {slideIndex === 5 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem', textAlign: 'center' }}>
-                    <div>
-                      <span
-                        style={{
-                          fontSize: '0.75rem',
-                          fontWeight: 700,
-                          textTransform: 'uppercase',
-                          color: 'var(--text-muted)',
-                          letterSpacing: '0.06em',
-                        }}
-                      >
-                        SAVINGS & CHECKING CUSHION
-                      </span>
-                      <h2 style={{ margin: '0.2rem 0 0 0', fontSize: '1.6rem', fontWeight: 800 }}>
+                  <div key="slide-5" style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem', textAlign: 'center' }}>
+                    <div className="recap-panel-enter">
+                      <h2 style={{ margin: 0, fontSize: '1.6rem', fontWeight: 800 }}>
                         Savings & Buffer Money
                       </h2>
                     </div>
 
-                    <div
-                      style={{
-                        background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.2) 0%, rgba(99, 102, 241, 0.18) 100%)',
-                        border: '1px solid rgba(16, 185, 129, 0.45)',
-                        borderRadius: '20px',
-                        padding: '1.45rem 1.25rem',
-                      }}
-                    >
-                      <PiggyBank size={38} color="#10b981" style={{ margin: '0 auto 0.4rem auto' }} />
-                      <div style={{ fontSize: '0.74rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#10b981' }}>
-                        Actually Allocated to Savings
-                      </div>
-                      <div className="recap-highlight-title" style={{ fontSize: '2.35rem', fontWeight: 900, marginTop: '0.15rem' }}>
-                        ${fmtMoney(overview.allocated_to_savings)}
-                      </div>
-                      <div className="recap-highlight-green-accent" style={{ fontSize: '0.9rem', fontWeight: 700, marginTop: '0.25rem' }}>
-                        {overview.savings_rate_pct ?? 0}% of Monthly Inflow Allocated to Savings
-                      </div>
-                      <p className="recap-highlight-sub" style={{ margin: '0.55rem auto 0 auto', maxWidth: '380px', fontSize: '0.8rem', lineHeight: 1.4 }}>
-                        Only amounts put into your <strong>Savings</strong> category are counted here as true allocated savings.
-                      </p>
+                    <div className="recap-panel-enter recap-delay-1">
+                      <SteamTiltCard
+                        style={{
+                          background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.2) 0%, rgba(99, 102, 241, 0.18) 100%)',
+                          border: '1px solid rgba(16, 185, 129, 0.45)',
+                          borderRadius: '20px',
+                          padding: '1.55rem 1.25rem',
+                        }}
+                      >
+                        <PiggyBank size={38} color="#10b981" style={{ margin: '0 auto 0.4rem auto' }} />
+                        <div style={{ fontSize: '0.74rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#10b981' }}>
+                          Allocated to Savings
+                        </div>
+                        <div className="recap-highlight-title" style={{ fontSize: '2.4rem', fontWeight: 900, marginTop: '0.15rem' }}>
+                          <AnimatedMoney value={overview.allocated_to_savings} triggerKey={slideIndex} />
+                        </div>
+                        <div className="recap-highlight-green-accent" style={{ fontSize: '0.9rem', fontWeight: 700, marginTop: '0.25rem' }}>
+                          <AnimatedNumber value={overview.savings_rate_pct ?? 0} decimals="auto" suffix="%" triggerKey={slideIndex} /> of Monthly Inflow Allocated to Savings
+                        </div>
+                        <p className="recap-highlight-sub" style={{ margin: '0.55rem auto 0 auto', maxWidth: '380px', fontSize: '0.8rem', lineHeight: 1.4 }}>
+                          Only amounts put into your <strong>Savings</strong> category are counted here as true allocated savings.
+                        </p>
+                      </SteamTiltCard>
                     </div>
 
                     <div
+                      className="recap-panel-enter recap-delay-2"
                       style={{
                         background: 'var(--bg-panel)',
                         border: '1px solid rgba(6, 182, 212, 0.35)',
@@ -1656,85 +1865,27 @@ export default function MonthRecapModal({
                       </div>
                       <div style={{ textAlign: 'right' }}>
                         <div style={{ fontSize: '1.35rem', fontWeight: 900, color: '#06b6d4' }}>
-                          ${fmtMoney(overview.buffer_money)}
+                          <AnimatedMoney value={overview.buffer_money} triggerKey={slideIndex} />
                         </div>
                         <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', fontWeight: 600 }}>
                           Not allocated to savings
                         </div>
                       </div>
                     </div>
-
-                    {/* Milestone Badges */}
-                    <div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-                        <div style={{ fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 600 }}>
-                          {recap?.milestones?.length > 0
-                            ? `BADGES UNLOCKED THIS MONTH (${recap.milestones.length}/${badgeShowroom.length || 55})`
-                            : pendingBadgesList.length > 0
-                              ? `READY TO UNLOCK ON MONTH CLOSE (${pendingBadgesList.length} PREVIEW)`
-                              : `BADGES UNLOCKED THIS MONTH (0/${badgeShowroom.length || 55})`}
-                        </div>
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem' }}
-                          onClick={() => setSlideIndex(7)}
-                        >
-                          Open Badge Showroom →
-                        </button>
-                      </div>
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '0.5rem' }}>
-                        {(recap?.milestones?.length > 0 ? recap.milestones : pendingBadgesList).map((m) => (
-                          <div
-                            key={m.id}
-                            style={{
-                              background: m.unlocked ? 'var(--bg-panel)' : 'rgba(245, 158, 11, 0.08)',
-                              border: m.unlocked ? '1px solid var(--border)' : '1px dashed rgba(245, 158, 11, 0.45)',
-                              borderRadius: '10px',
-                              padding: '0.65rem',
-                              display: 'flex',
-                              flexDirection: 'column',
-                              alignItems: 'center',
-                              gap: '0.2rem',
-                            }}
-                          >
-                            <span style={{ fontSize: '1.2rem' }}>{m.emoji || '🏆'}</span>
-                            <span style={{ fontWeight: 700, fontSize: '0.78rem' }}>{m.title}</span>
-                            {!m.unlocked && (
-                              <span style={{ fontSize: '0.62rem', fontWeight: 800, color: 'var(--amber)', textTransform: 'uppercase' }}>
-                                ⏳ Unlocks on Close
-                              </span>
-                            )}
-                            <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{m.subtitle}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
                   </div>
                 )}
 
-                {/* SLIDE 6: Month Fun Facts, Pace, Category Swings & Household Activity */}
+                {/* SLIDE 6: {Month} Fun Facts, Pace, Category Swings & Household Activity */}
                 {slideIndex === 6 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
-                    <div style={{ textAlign: 'center' }}>
-                      <span
-                        style={{
-                          fontSize: '0.75rem',
-                          fontWeight: 700,
-                          textTransform: 'uppercase',
-                          color: 'var(--text-muted)',
-                          letterSpacing: '0.06em',
-                        }}
-                      >
-                        DEEP DIVE & RHYTHM
-                      </span>
-                      <h2 style={{ margin: '0.2rem 0 0 0', fontSize: '1.55rem', fontWeight: 800 }}>
-                        Month Fun Facts
+                  <div key="slide-6" style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+                    <div className="recap-panel-enter" style={{ textAlign: 'center' }}>
+                      <h2 style={{ margin: 0, fontSize: '1.55rem', fontWeight: 800 }}>
+                        {monthNameOnly} Fun Facts
                       </h2>
                     </div>
 
                     {/* Spending Timing & No-Spend Streak Grid */}
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem' }}>
+                    <div className="recap-panel-enter recap-delay-1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem' }}>
                       <div style={{ background: 'var(--bg-panel)', border: '1px solid var(--border)', borderRadius: '12px', padding: '0.8rem' }}>
                         <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
                           Favorite Shopping Day
@@ -1761,7 +1912,7 @@ export default function MonthRecapModal({
                     </div>
 
                     {/* Weekday vs Weekend & First-Half vs Second-Half */}
-                    <div style={{ background: 'var(--bg-panel)', border: '1px solid var(--border)', borderRadius: '12px', padding: '0.85rem' }}>
+                    <div className="recap-panel-enter recap-delay-2" style={{ background: 'var(--bg-panel)', border: '1px solid var(--border)', borderRadius: '12px', padding: '0.85rem' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', fontWeight: 700, marginBottom: '0.35rem' }}>
                         <span>Weekdays: ${fmtMoney(funFacts.weekday_spent)} ({funFacts.weekday_tx_count || 0})</span>
                         <span style={{ color: '#a855f7' }}>Weekends: ${fmtMoney(funFacts.weekend_spent)} ({funFacts.weekend_tx_count || 0})</span>
@@ -1776,7 +1927,7 @@ export default function MonthRecapModal({
                     </div>
 
                     {/* Biggest Category Swings (MoM) & Essentials vs Discretionary */}
-                    <div style={{ background: 'var(--bg-panel)', border: '1px solid var(--border)', borderRadius: '12px', padding: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                    <div className="recap-panel-enter recap-delay-3" style={{ background: 'var(--bg-panel)', border: '1px solid var(--border)', borderRadius: '12px', padding: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
                       <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
                         Category Swings & Breakdown
                       </div>
@@ -1801,7 +1952,7 @@ export default function MonthRecapModal({
                     </div>
 
                     {/* Savings, Goals & Couples Household Activity */}
-                    <div style={{ background: 'var(--bg-panel)', border: '1px solid var(--border)', borderRadius: '12px', padding: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                    <div className="recap-panel-enter recap-delay-4" style={{ background: 'var(--bg-panel)', border: '1px solid var(--border)', borderRadius: '12px', padding: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
                       <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
                         Vault, Goals & Household Life
                       </div>
@@ -1824,26 +1975,15 @@ export default function MonthRecapModal({
                   </div>
                 )}
 
-                {/* SLIDE 7: Household Badge Showroom & Gamified Badge Slam Ceremony */}
+                {/* SLIDE 7: Badges Unlocked This Month & Gamified Badge Slam Ceremony */}
                 {slideIndex === 7 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-                    <div style={{ textAlign: 'center' }}>
-                      <span
-                        style={{
-                          fontSize: '0.75rem',
-                          fontWeight: 700,
-                          textTransform: 'uppercase',
-                          color: 'var(--amber)',
-                          letterSpacing: '0.06em',
-                        }}
-                      >
-                        🎆 TROPHY CASE ({unlockedBadgesList.length} OF {badgeShowroom.length || 50} UNLOCKED)
-                      </span>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.6rem', marginTop: '0.2rem', flexWrap: 'wrap' }}>
+                  <div key="slide-7" style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                    <div className="recap-panel-enter" style={{ textAlign: 'center' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
                         <h2 style={{ margin: 0, fontSize: '1.55rem', fontWeight: 800 }}>
-                          Badge Showroom
+                          {recap?.is_closed ? 'Badges Unlocked' : 'Badges Pending Close'}
                         </h2>
-                        {unlockedBadgesList.length > 0 && ceremonyPhase === 'done' && (
+                        {monthUnlockedBadges.length > 0 && ceremonyPhase === 'done' && (
                           <button
                             type="button"
                             className="btn-icon-subtle"
@@ -1858,7 +1998,6 @@ export default function MonthRecapModal({
                             title="Replay Unlock Ceremony"
                             aria-label="Replay Unlock Ceremony"
                             onClick={() => {
-                              setBadgeFilter('all');
                               if (unlockedPositiveList.length > 0) {
                                 startCeremony('positive', unlockedShameList.length > 0);
                               } else if (unlockedShameList.length > 0) {
@@ -1913,31 +2052,7 @@ export default function MonthRecapModal({
                       </div>
                     )}
 
-                    {/* Filter Pills */}
-                    <div style={{ display: 'flex', justifyContent: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                      {[
-                        { id: 'all', label: `All (${badgeShowroom.length})` },
-                        { id: 'unlocked', label: `Unlocked (${badgeShowroom.filter((b) => b.unlocked).length})` },
-                        ...(pendingBadgesList.length > 0
-                          ? [{ id: 'pending', label: `Ready on Close (${pendingBadgesList.length})` }]
-                          : []),
-                        ...(shameBadgesCount > 0
-                          ? [{ id: 'shame', label: `🚨 Wall of Shame (${shameBadgesCount})` }]
-                          : []),
-                        { id: 'locked', label: `Locked (${badgeShowroom.filter((b) => !b.unlocked).length})` },
-                      ].map((tab) => (
-                        <button
-                          key={tab.id}
-                          type="button"
-                          onClick={() => setBadgeFilter(tab.id)}
-                          className={`recap-badge-filter-pill ${badgeFilter === tab.id ? 'is-active' : ''} ${tab.id === 'shame' ? 'is-shame' : ''}`}
-                        >
-                          {tab.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    {(unlockedShameList.length > 0 || badgeFilter === 'shame') && (
+                    {slideEightBadges.some((b) => b.is_shame) && (
                       <div style={{ textAlign: 'center', marginTop: '-0.15rem' }}>
                         <button
                           type="button"
@@ -1959,253 +2074,267 @@ export default function MonthRecapModal({
                       </div>
                     )}
 
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.55rem' }}>
-                      {filteredBadges.map((b) => {
-                        const isShame = Boolean(b.is_shame);
-                        const inCurrentCeremony = ceremonyMode === 'shame' ? isShame : !isShame;
-                        const ceremonyIdx = inCurrentCeremony ? ceremonyList.findIndex((u) => u.id === b.id) : -1;
-                        const isWaitingToSlam =
-                          b.unlocked &&
-                          (inCurrentCeremony
-                            ? ceremonyPhase === 'intro' ||
-                            ((ceremonyPhase === 'slam' || ceremonyPhase === 'collapsing') && ceremonyIdx > slamIndex)
-                            : ceremonyMode === 'positive' && chainShameAfter && isShame);
-                        const isJustSlammed =
-                          ceremonyPhase === 'slam' && b.unlocked && inCurrentCeremony && ceremonyIdx === slamIndex;
-                        const isLockedIntoPlace = b.unlocked && !isWaitingToSlam;
-                        const pct =
-                          !b.is_repeatable && Number(b.progress_target) > 0
-                            ? Math.min(100, Math.round((Number(b.progress_current || 0) / Number(b.progress_target)) * 100))
-                            : b.unlocked
-                              ? 100
-                              : 0;
-                        return (
-                          <div
-                            key={b.id}
-                            className={
-                              isJustSlammed
-                                ? isShame
-                                  ? 'badge-slot-just-slammed-shame'
-                                  : 'badge-slot-just-slammed'
-                                : isLockedIntoPlace
-                                  ? 'badge-slot-locked-in'
-                                  : ''
-                            }
-                            style={{
-                              background: isLockedIntoPlace
-                                ? isShame
-                                  ? 'linear-gradient(135deg, rgba(239, 68, 68, 0.22) 0%, rgba(127, 29, 29, 0.28) 100%)'
-                                  : b.is_repeatable
-                                    ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.18) 0%, rgba(236, 72, 153, 0.14) 100%)'
-                                    : 'linear-gradient(135deg, rgba(99, 102, 241, 0.16) 0%, rgba(16, 185, 129, 0.14) 100%)'
-                                : b.pending_unlock
+                    {slideEightBadges.length === 0 ? (
+                      <div
+                        className="recap-panel-enter recap-delay-1"
+                        style={{
+                          background: 'var(--bg-panel)',
+                          border: '1px solid var(--border)',
+                          borderRadius: '16px',
+                          padding: '1.75rem 1.25rem',
+                          textAlign: 'center',
+                          color: 'var(--text-muted)',
+                          fontSize: '0.86rem',
+                        }}
+                      >
+                        <Award size={32} style={{ margin: '0 auto 0.5rem auto', opacity: 0.55 }} />
+                        <div style={{ fontWeight: 700, color: 'var(--text-main)', marginBottom: '0.25rem' }}>
+                          {recap?.is_closed ? 'No New Badges Unlocked This Month' : 'No Badges Queued Yet'}
+                        </div>
+                        <div>
+                          {recap?.is_closed
+                            ? 'Open the Badge Showroom anytime to view your full household trophy collection.'
+                            : 'Close the month when ready to officially lock in earned badges.'}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="recap-panel-enter recap-delay-1" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.55rem' }}>
+                        {slideEightBadges.map((b) => {
+                          const isShame = Boolean(b.is_shame);
+                          const inCurrentCeremony = ceremonyMode === 'shame' ? isShame : !isShame;
+                          const ceremonyIdx = inCurrentCeremony ? ceremonyList.findIndex((u) => u.id === b.id) : -1;
+                          const isWaitingToSlam =
+                            b.unlocked &&
+                            (inCurrentCeremony
+                              ? ceremonyPhase === 'intro' ||
+                              ((ceremonyPhase === 'slam' || ceremonyPhase === 'collapsing') && ceremonyIdx > slamIndex)
+                              : ceremonyMode === 'positive' && chainShameAfter && isShame);
+                          const isJustSlammed =
+                            ceremonyPhase === 'slam' && b.unlocked && inCurrentCeremony && ceremonyIdx === slamIndex;
+                          const isLockedIntoPlace = b.unlocked && !isWaitingToSlam;
+                          const pct =
+                            !b.is_repeatable && Number(b.progress_target) > 0
+                              ? Math.min(100, Math.round((Number(b.progress_current || 0) / Number(b.progress_target)) * 100))
+                              : 100;
+                          return (
+                            <div
+                              key={b.id}
+                              className={
+                                isJustSlammed
                                   ? isShame
+                                    ? 'badge-slot-just-slammed-shame'
+                                    : 'badge-slot-just-slammed'
+                                  : isLockedIntoPlace
+                                    ? 'badge-slot-locked-in'
+                                    : ''
+                              }
+                              style={{
+                                background: isLockedIntoPlace
+                                  ? isShame
+                                    ? 'linear-gradient(135deg, rgba(239, 68, 68, 0.22) 0%, rgba(127, 29, 29, 0.28) 100%)'
+                                    : b.is_repeatable
+                                      ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.18) 0%, rgba(236, 72, 153, 0.14) 100%)'
+                                      : 'linear-gradient(135deg, rgba(99, 102, 241, 0.16) 0%, rgba(16, 185, 129, 0.14) 100%)'
+                                  : isShame
                                     ? 'rgba(239, 68, 68, 0.1)'
-                                    : 'rgba(245, 158, 11, 0.08)'
-                                  : isShame
-                                    ? 'rgba(239, 68, 68, 0.04)'
-                                    : 'var(--bg-panel)',
-                              border: isLockedIntoPlace
-                                ? isShame
-                                  ? '1px solid rgba(239, 68, 68, 0.65)'
-                                  : b.is_repeatable
-                                    ? '1px solid rgba(245, 158, 11, 0.5)'
-                                    : '1px solid rgba(16, 185, 129, 0.45)'
-                                : b.pending_unlock
+                                    : 'rgba(245, 158, 11, 0.08)',
+                                border: isLockedIntoPlace
                                   ? isShame
-                                    ? '1px dashed rgba(239, 68, 68, 0.5)'
-                                    : '1px dashed rgba(245, 158, 11, 0.5)'
+                                    ? '1px solid rgba(239, 68, 68, 0.65)'
+                                    : b.is_repeatable
+                                      ? '1px solid rgba(245, 158, 11, 0.5)'
+                                      : '1px solid rgba(16, 185, 129, 0.45)'
                                   : isShame
-                                    ? '1px dashed rgba(239, 68, 68, 0.28)'
-                                    : '1px dashed var(--border)',
-                              borderRadius: '12px',
-                              padding: '0.7rem 0.65rem',
-                              display: 'flex',
-                              flexDirection: 'column',
-                              gap: '0.28rem',
-                              opacity: isWaitingToSlam ? 0.25 : b.unlocked ? 1 : b.pending_unlock ? 0.9 : 0.68,
-                              transform: isWaitingToSlam ? 'scale(0.94)' : 'scale(1)',
-                              transition: 'all 0.3s cubic-bezier(0.22, 1, 0.36, 1)',
-                            }}
-                          >
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.25rem' }}>
-                              <span style={{ fontSize: '1.35rem', filter: b.unlocked ? 'none' : 'grayscale(100%)' }}>
-                                {b.emoji || '🏆'}
-                              </span>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                                {b.is_repeatable && b.times_earned > 0 && (
-                                  <span
-                                    style={{
-                                      fontSize: '0.62rem',
-                                      fontWeight: 900,
-                                      padding: '0.1rem 0.42rem',
-                                      borderRadius: '999px',
-                                      background: isShame ? 'rgba(239, 68, 68, 0.2)' : 'rgba(245, 158, 11, 0.2)',
-                                      color: isShame ? 'var(--red)' : 'var(--amber)',
-                                      border: isShame ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid rgba(245, 158, 11, 0.45)',
-                                    }}
-                                  >
-                                    ×{b.times_earned}
-                                  </span>
-                                )}
-                                <span
-                                  className={`recap-badge-status ${b.unlocked
-                                    ? isShame
-                                      ? 'is-shame'
-                                      : 'is-unlocked'
-                                    : b.pending_unlock
-                                      ? 'is-pending'
-                                      : 'is-locked'
-                                    }`}
-                                >
-                                  {b.unlocked ? (isShame ? 'Shame 🚨' : 'Unlocked') : b.pending_unlock ? 'Pending Close ⏳' : 'Locked 🔒'}
+                                    ? '1px dashed rgba(239, 68, 68, 0.5)'
+                                    : '1px dashed rgba(245, 158, 11, 0.5)',
+                                borderRadius: '12px',
+                                padding: '0.7rem 0.65rem',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: '0.28rem',
+                                opacity: isWaitingToSlam ? 0.25 : 1,
+                                transform: isWaitingToSlam ? 'scale(0.94)' : 'scale(1)',
+                                transition: 'all 0.3s cubic-bezier(0.22, 1, 0.36, 1)',
+                              }}
+                            >
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.25rem' }}>
+                                <span style={{ fontSize: '1.35rem' }}>
+                                  {b.emoji || '🏆'}
                                 </span>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                                  {b.is_repeatable && b.times_earned > 0 && (
+                                    <span
+                                      style={{
+                                        fontSize: '0.62rem',
+                                        fontWeight: 900,
+                                        padding: '0.1rem 0.42rem',
+                                        borderRadius: '999px',
+                                        background: isShame ? 'rgba(239, 68, 68, 0.2)' : 'rgba(245, 158, 11, 0.2)',
+                                        color: isShame ? 'var(--red)' : 'var(--amber)',
+                                        border: isShame ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid rgba(245, 158, 11, 0.45)',
+                                      }}
+                                    >
+                                      ×{b.times_earned}
+                                    </span>
+                                  )}
+                                  <span
+                                    className={`recap-badge-status ${b.unlocked
+                                      ? isShame
+                                        ? 'is-shame'
+                                        : 'is-unlocked'
+                                      : 'is-pending'
+                                      }`}
+                                  >
+                                    {b.unlocked ? (isShame ? 'Shame 🚨' : 'Unlocked') : 'Pending Close ⏳'}
+                                  </span>
+                                </div>
                               </div>
-                            </div>
-                            {b.tier_label && (
+                              {b.tier_label && (
+                                <div
+                                  style={{
+                                    fontSize: '0.62rem',
+                                    fontWeight: 700,
+                                    textTransform: 'uppercase',
+                                    color: isShame ? 'var(--red)' : b.is_repeatable ? 'var(--amber)' : 'var(--primary)',
+                                    letterSpacing: '0.04em',
+                                  }}
+                                >
+                                  {b.tier_label}
+                                </div>
+                              )}
                               <div
-                                style={{
-                                  fontSize: '0.62rem',
-                                  fontWeight: 700,
-                                  textTransform: 'uppercase',
-                                  color: isShame ? 'var(--red)' : b.is_repeatable ? 'var(--amber)' : 'var(--primary)',
-                                  letterSpacing: '0.04em',
-                                }}
+                                className={`recap-badge-title ${isShame && b.unlocked ? 'is-shame-unlocked' : ''}`}
+                                style={{ fontWeight: 800, fontSize: '0.82rem' }}
                               >
-                                {b.tier_label}
+                                {b.title}
                               </div>
-                            )}
-                            <div
-                              className={`recap-badge-title ${isShame && b.unlocked ? 'is-shame-unlocked' : ''}`}
-                              style={{ fontWeight: 800, fontSize: '0.82rem' }}
-                            >
-                              {b.title}
-                            </div>
-                            <div
-                              className={`recap-badge-sub ${b.unlocked ? (isShame ? 'is-shame-unlocked' : 'is-unlocked') : ''
-                                }`}
-                              style={{ fontSize: '0.69rem', color: b.unlocked ? undefined : 'var(--text-muted)', lineHeight: 1.3 }}
-                            >
-                              {b.unlocked ? b.subtitle : b.criteria}
-                            </div>
-                            {!b.is_repeatable && b.progress_text && (
-                              <div style={{ marginTop: 'auto', paddingTop: '0.2rem' }}>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.63rem', color: 'var(--text-muted)', marginBottom: '2px' }}>
-                                  <span>Progress</span>
-                                  <strong>{b.progress_text}</strong>
-                                </div>
-                                <div style={{ height: '4px', background: 'rgba(148, 163, 184, 0.25)', borderRadius: '2px', overflow: 'hidden' }}>
-                                  <div
-                                    style={{
-                                      width: `${pct}%`,
-                                      height: '100%',
-                                      background: b.unlocked ? '#10b981' : '#6366f1',
-                                    }}
-                                  />
-                                </div>
+                              <div
+                                className={`recap-badge-sub ${b.unlocked ? (isShame ? 'is-shame-unlocked' : 'is-unlocked') : ''}`}
+                                style={{ fontSize: '0.69rem', color: b.unlocked ? undefined : 'var(--text-muted)', lineHeight: 1.3 }}
+                              >
+                                {b.subtitle || b.criteria}
                               </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
+                              {!b.is_repeatable && b.progress_text && (
+                                <div style={{ marginTop: 'auto', paddingTop: '0.2rem' }}>
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.63rem', color: 'var(--text-muted)', marginBottom: '2px' }}>
+                                    <span>Progress</span>
+                                    <strong>{b.progress_text}</strong>
+                                  </div>
+                                  <div style={{ height: '4px', background: 'rgba(148, 163, 184, 0.25)', borderRadius: '2px', overflow: 'hidden' }}>
+                                    <div
+                                      style={{
+                                        width: `${pct}%`,
+                                        height: '100%',
+                                        background: b.unlocked ? '#10b981' : '#6366f1',
+                                      }}
+                                    />
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 )}
 
                 {/* SLIDE 8: Spotify Wrapped Summary Poster */}
                 {slideIndex === 8 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', alignItems: 'center' }}>
-                    <div
-                      style={{
-                        width: '100%',
-                        background: persona.theme_gradient,
-                        borderRadius: '20px',
-                        padding: '1.4rem',
-                        boxShadow: '0 20px 48px rgba(0, 0, 0, 0.65)',
-                        border: '1px solid rgba(255, 255, 255, 0.25)',
-                        color: '#fff',
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                        <div>
-                          <div style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.85, fontWeight: 700 }}>
-                            GIBSONFAMILY HUB WRAPPED
+                  <div key="slide-8" style={{ display: 'flex', flexDirection: 'column', gap: '1rem', alignItems: 'center' }}>
+                    <div className="recap-panel-enter" style={{ width: '100%' }}>
+                      <SteamTiltCard
+                        style={{
+                          width: '100%',
+                          background: persona.theme_gradient,
+                          borderRadius: '20px',
+                          padding: '1.4rem',
+                          boxShadow: '0 20px 48px rgba(0, 0, 0, 0.65)',
+                          border: '1px solid rgba(255, 255, 255, 0.25)',
+                          color: '#fff',
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                          <div>
+                            <div style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.85, fontWeight: 700 }}>
+                              GIBSONFAMILY HUB WRAPPED
+                            </div>
+                            <div style={{ fontSize: '1.6rem', fontWeight: 900, letterSpacing: '-0.02em', marginTop: '0.15rem' }}>
+                              {recap?.month_label} Recap
+                            </div>
                           </div>
-                          <div style={{ fontSize: '1.6rem', fontWeight: 900, letterSpacing: '-0.02em', marginTop: '0.15rem' }}>
-                            {recap?.month_label} Recap
-                          </div>
+                          <span
+                            style={{
+                              background: 'rgba(0, 0, 0, 0.35)',
+                              padding: '0.25rem 0.65rem',
+                              borderRadius: '999px',
+                              fontSize: '0.74rem',
+                              fontWeight: 700,
+                            }}
+                          >
+                            {recap?.is_closed ? '✓ Closed' : 'Preview'}
+                          </span>
                         </div>
-                        <span
-                          style={{
-                            background: 'rgba(0, 0, 0, 0.35)',
-                            padding: '0.25rem 0.65rem',
-                            borderRadius: '999px',
-                            fontSize: '0.74rem',
-                            fontWeight: 700,
-                          }}
-                        >
-                          {recap?.is_closed ? '✓ Closed' : 'Preview'}
-                        </span>
-                      </div>
 
-                      <div style={{ margin: '1rem 0 0.85rem 0' }}>
-                        <div style={{ fontSize: '0.75rem', opacity: 0.85 }}>HOUSEHOLD ARCHETYPE</div>
-                        <div style={{ fontSize: '1.35rem', fontWeight: 800 }}>{persona.title}</div>
-                      </div>
+                        <div style={{ margin: '1rem 0 0.85rem 0' }}>
+                          <div style={{ fontSize: '0.75rem', opacity: 0.85 }}>HOUSEHOLD ARCHETYPE</div>
+                          <div style={{ fontSize: '1.35rem', fontWeight: 800 }}>{persona.title}</div>
+                        </div>
 
-                      {/* 6 Key Highlights Grid */}
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.65rem', margin: '0.85rem 0' }}>
-                        <div style={{ background: 'rgba(0, 0, 0, 0.3)', padding: '0.6rem', borderRadius: '8px' }}>
-                          <div style={{ fontSize: '0.66rem', opacity: 0.75 }}>INCOME</div>
-                          <div style={{ fontSize: '0.98rem', fontWeight: 800 }}>${fmtMoney(overview.total_income)}</div>
-                        </div>
-                        <div style={{ background: 'rgba(0, 0, 0, 0.3)', padding: '0.6rem', borderRadius: '8px' }}>
-                          <div style={{ fontSize: '0.66rem', opacity: 0.75 }}>SPENT</div>
-                          <div style={{ fontSize: '0.98rem', fontWeight: 800 }}>${fmtMoney(overview.total_spent)}</div>
-                        </div>
-                        <div style={{ background: 'rgba(0, 0, 0, 0.3)', padding: '0.6rem', borderRadius: '8px' }}>
-                          <div style={{ fontSize: '0.64rem', opacity: 0.8 }}>ALLOCATED SAVINGS</div>
-                          <div style={{ fontSize: '0.98rem', fontWeight: 800 }}>${fmtMoney(overview.allocated_to_savings)}</div>
-                        </div>
-                        <div style={{ background: 'rgba(0, 0, 0, 0.3)', padding: '0.6rem', borderRadius: '8px' }}>
-                          <div style={{ fontSize: '0.66rem', opacity: 0.75 }}>SAVINGS RATE</div>
-                          <div style={{ fontSize: '0.98rem', fontWeight: 800 }}>{overview.savings_rate_pct ?? 0}%</div>
-                        </div>
-                        <div style={{ background: 'rgba(0, 0, 0, 0.3)', padding: '0.6rem', borderRadius: '8px' }}>
-                          <div style={{ fontSize: '0.64rem', opacity: 0.85, display: 'flex', alignItems: 'center', gap: '0.2rem' }}>
-                            <span>BUFFER MONEY</span>
-                            <InfoTip text={bufferTooltip} size={11} align="right" />
+                        {/* 6 Key Highlights Grid */}
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.65rem', margin: '0.85rem 0' }}>
+                          <div style={{ background: 'rgba(0, 0, 0, 0.3)', padding: '0.6rem', borderRadius: '8px' }}>
+                            <div style={{ fontSize: '0.66rem', opacity: 0.75 }}>INCOME</div>
+                            <div style={{ fontSize: '0.98rem', fontWeight: 800 }}>${fmtMoney(overview.total_income)}</div>
                           </div>
-                          <div style={{ fontSize: '0.98rem', fontWeight: 800 }}>${fmtMoney(overview.buffer_money)}</div>
-                          <div style={{ fontSize: '0.58rem', opacity: 0.72 }}>Not in savings</div>
-                        </div>
-                        <div style={{ background: 'rgba(0, 0, 0, 0.3)', padding: '0.6rem', borderRadius: '8px' }}>
-                          <div style={{ fontSize: '0.66rem', opacity: 0.75 }}>TOP SPOT</div>
-                          <div style={{ fontSize: '0.85rem', fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            {recap?.top_merchant?.name || 'Local'}
+                          <div style={{ background: 'rgba(0, 0, 0, 0.3)', padding: '0.6rem', borderRadius: '8px' }}>
+                            <div style={{ fontSize: '0.66rem', opacity: 0.75 }}>SPENT</div>
+                            <div style={{ fontSize: '0.98rem', fontWeight: 800 }}>${fmtMoney(overview.total_spent)}</div>
+                          </div>
+                          <div style={{ background: 'rgba(0, 0, 0, 0.3)', padding: '0.6rem', borderRadius: '8px' }}>
+                            <div style={{ fontSize: '0.64rem', opacity: 0.8 }}>ALLOCATED SAVINGS</div>
+                            <div style={{ fontSize: '0.98rem', fontWeight: 800 }}>${fmtMoney(overview.allocated_to_savings)}</div>
+                          </div>
+                          <div style={{ background: 'rgba(0, 0, 0, 0.3)', padding: '0.6rem', borderRadius: '8px' }}>
+                            <div style={{ fontSize: '0.66rem', opacity: 0.75 }}>SAVINGS RATE</div>
+                            <div style={{ fontSize: '0.98rem', fontWeight: 800 }}>{overview.savings_rate_pct ?? 0}%</div>
+                          </div>
+                          <div style={{ background: 'rgba(0, 0, 0, 0.3)', padding: '0.6rem', borderRadius: '8px' }}>
+                            <div style={{ fontSize: '0.64rem', opacity: 0.85, display: 'flex', alignItems: 'center', gap: '0.2rem' }}>
+                              <span>BUFFER MONEY</span>
+                              <InfoTip text={bufferTooltip} size={11} align="right" />
+                            </div>
+                            <div style={{ fontSize: '0.98rem', fontWeight: 800 }}>${fmtMoney(overview.buffer_money)}</div>
+                            <div style={{ fontSize: '0.58rem', opacity: 0.72 }}>Not in savings</div>
+                          </div>
+                          <div style={{ background: 'rgba(0, 0, 0, 0.3)', padding: '0.6rem', borderRadius: '8px' }}>
+                            <div style={{ fontSize: '0.66rem', opacity: 0.75 }}>TOP SPOT</div>
+                            <div style={{ fontSize: '0.85rem', fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              {recap?.top_merchant?.name || 'Local'}
+                            </div>
                           </div>
                         </div>
-                      </div>
 
-                      {/* Trends */}
-                      {trends.mom_spend_trend && (
-                        <div style={{ fontSize: '0.8rem', fontWeight: 600, background: 'rgba(0,0,0,0.25)', padding: '0.4rem 0.75rem', borderRadius: '6px', textAlign: 'center' }}>
-                          {trends.mom_spend_trend}
-                        </div>
-                      )}
+                        {/* Trends */}
+                        {trends.mom_spend_trend && (
+                          <div style={{ fontSize: '0.8rem', fontWeight: 600, background: 'rgba(0,0,0,0.25)', padding: '0.4rem 0.75rem', borderRadius: '6px', textAlign: 'center' }}>
+                            {trends.mom_spend_trend}
+                          </div>
+                        )}
+                      </SteamTiltCard>
                     </div>
 
-                    <div style={{ display: 'flex', gap: '0.6rem', width: '100%', justifyContent: 'center' }}>
+                    <div className="recap-panel-enter recap-delay-1" style={{ display: 'flex', gap: '0.6rem', width: '100%', justifyContent: 'center' }}>
                       <button
                         className="btn btn-secondary"
-                        onClick={() => setSlideIndex(0)}
+                        onClick={() => {
+                          setSlideIndex(0);
+                          setIsPlaying(true);
+                        }}
                         style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}
                       >
                         <RotateCcw size={15} />
                         Replay Recap
-                      </button>
-                      <button className="btn btn-primary" onClick={onClose}>
-                        Done
                       </button>
                     </div>
                   </div>
