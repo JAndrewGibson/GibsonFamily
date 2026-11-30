@@ -38,7 +38,7 @@ function fmtSignedMoney(val) {
 
 const SLIDE_DURATION_MS = 11000;
 
-function useCountUp(target, duration = 720, triggerKey = 0) {
+function useCountUp(target, duration = 2000, triggerKey = 0) {
   const numericTarget = Number(target || 0);
   const [val, setVal] = useState(0);
 
@@ -72,7 +72,7 @@ function useCountUp(target, duration = 720, triggerKey = 0) {
   return val;
 }
 
-function AnimatedMoney({ value, signed = false, prefix = '$', duration = 720, triggerKey = 0 }) {
+function AnimatedMoney({ value, signed = false, prefix = '$', duration = 2000, triggerKey = 0 }) {
   const animated = useCountUp(value, duration, triggerKey);
   if (signed) {
     const targetNum = Number(value || 0);
@@ -82,7 +82,7 @@ function AnimatedMoney({ value, signed = false, prefix = '$', duration = 720, tr
   return `${prefix}${fmtMoney(animated)}`;
 }
 
-function AnimatedNumber({ value, decimals = 'auto', suffix = '%', duration = 720, triggerKey = 0 }) {
+function AnimatedNumber({ value, decimals = 'auto', suffix = '%', duration = 2000, triggerKey = 0 }) {
   const targetNum = Number(value || 0);
   const animated = useCountUp(targetNum, duration, triggerKey);
   const decCount = decimals === 'auto' ? (Number.isInteger(targetNum) ? 0 : 1) : decimals;
