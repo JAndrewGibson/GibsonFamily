@@ -238,6 +238,8 @@ CREATE TABLE IF NOT EXISTS closed_months (
     closed_at TEXT NOT NULL DEFAULT (datetime('now')),
     closed_by_partner_id INTEGER,
     leftover_amount REAL NOT NULL DEFAULT 0.0,
+    allocated_savings_amount REAL NOT NULL DEFAULT 0.0,
+    buffer_amount REAL NOT NULL DEFAULT 0.0,
     transferred_to_savings INTEGER NOT NULL DEFAULT 0,
     savings_account_id INTEGER,
     tasks_completed TEXT NOT NULL DEFAULT '{}',
@@ -484,6 +486,18 @@ CREATE TABLE IF NOT EXISTS recap_clips (
 
 CREATE INDEX IF NOT EXISTS idx_recap_clips_week ON recap_clips (week_key, watched);
 CREATE INDEX IF NOT EXISTS idx_recap_clips_day ON recap_clips (day_key, watched);
+
+CREATE TABLE IF NOT EXISTS recap_clip_comments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    clip_id INTEGER NOT NULL,
+    partner_id INTEGER NOT NULL,
+    comment TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (clip_id) REFERENCES recap_clips (id) ON DELETE CASCADE,
+    FOREIGN KEY (partner_id) REFERENCES partners (id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_recap_clip_comments_clip ON recap_clip_comments (clip_id, id);
 """
 
 
@@ -824,6 +838,8 @@ def _ensure_schema_migrations(db: sqlite3.Connection) -> None:
             closed_at TEXT NOT NULL DEFAULT (datetime('now')),
             closed_by_partner_id INTEGER,
             leftover_amount REAL NOT NULL DEFAULT 0.0,
+            allocated_savings_amount REAL NOT NULL DEFAULT 0.0,
+            buffer_amount REAL NOT NULL DEFAULT 0.0,
             transferred_to_savings INTEGER NOT NULL DEFAULT 0,
             savings_account_id INTEGER,
             tasks_completed TEXT NOT NULL DEFAULT '{}',
@@ -834,6 +850,27 @@ def _ensure_schema_migrations(db: sqlite3.Connection) -> None:
         )
         """
     )
+
+    cm_cols = [r["name"] for r in db.execute("PRAGMA table_info(closed_months)").fetchall()]
+    if "allocated_savings_amount" not in cm_cols:
+        db.execute("ALTER TABLE closed_months ADD COLUMN allocated_savings_amount REAL NOT NULL DEFAULT 0.0")
+    if "buffer_amount" not in cm_cols:
+        db.execute("ALTER TABLE closed_months ADD COLUMN buffer_amount REAL NOT NULL DEFAULT 0.0")
+
+    db.execute(
+        """
+        CREATE TABLE IF NOT EXISTS recap_clip_comments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            clip_id INTEGER NOT NULL,
+            partner_id INTEGER NOT NULL,
+            comment TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            FOREIGN KEY (clip_id) REFERENCES recap_clips (id) ON DELETE CASCADE,
+            FOREIGN KEY (partner_id) REFERENCES partners (id) ON DELETE CASCADE
+        )
+        """
+    )
+    db.execute("CREATE INDEX IF NOT EXISTS idx_recap_clip_comments_clip ON recap_clip_comments (clip_id, id)")
 
     db.execute(
         """

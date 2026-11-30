@@ -144,3 +144,64 @@ def test_recap_crud_notifications_and_period_filters(client):
     )
     notifs = client.get("/api/notifications").get_json()["notifications"]
     assert any(n["notif_type"] == "recap_added" and n["link_tab"] == "recap" for n in notifs)
+
+
+def test_recap_clip_comments_and_partner_notifications(client):
+    alex_id, sam_id = _setup_two_partners_and_login(client)
+
+    # Alex adds a clip
+    r = client.post(
+        "/api/recap/clips",
+        json={
+            "url": "https://www.youtube.com/shorts/dQw4w9WgXcQ",
+            "title": "Funny Cat Jump",
+        },
+    )
+    assert r.status_code == 201
+    clip = r.get_json()
+    assert clip["comments"] == []
+    assert clip["comment_count"] == 0
+
+    # Empty comment rejected
+    bad = client.post(f"/api/recap/clips/{clip['id']}/comments", json={"comment": "   "})
+    assert bad.status_code == 400
+
+    # Sam logs in and posts a comment on Alex's video
+    client.post(
+        "/api/auth/login",
+        json={"partner_id": sam_id, "password": "Password456!"},
+    )
+    c_res = client.post(
+        f"/api/recap/clips/{clip['id']}/comments",
+        json={"comment": "Wait until 0:12, I cried laughing 😂"},
+    )
+    assert c_res.status_code == 201
+    c_payload = c_res.get_json()
+    assert c_payload["comment"]["partner_name"] == "Sam"
+    assert c_payload["comment"]["comment"] == "Wait until 0:12, I cried laughing 😂"
+    assert c_payload["clip"]["comment_count"] == 1
+    comment_id = c_payload["comment"]["id"]
+
+    # Clips listing includes comments
+    listed = client.get("/api/recap/clips?period=week").get_json()["clips"]
+    assert len(listed) == 1
+    assert listed[0]["comment_count"] == 1
+    assert listed[0]["comments"][0]["comment"] == "Wait until 0:12, I cried laughing 😂"
+
+    # Alex logs back in and verifies he received a recap_comment notification
+    client.post(
+        "/api/auth/login",
+        json={"partner_id": alex_id, "password": "Password123!"},
+    )
+    alex_notifs = client.get("/api/notifications").get_json()["notifications"]
+    comment_notifs = [n for n in alex_notifs if n["notif_type"] == "recap_comment"]
+    assert len(comment_notifs) == 1
+    assert comment_notifs[0]["link_tab"] == "recap"
+    assert "Sam" in comment_notifs[0]["title"]
+    assert "Wait until 0:12" in comment_notifs[0]["message"]
+
+    # Delete the comment and verify count returns to 0
+    del_c = client.delete(f"/api/recap/clips/{clip['id']}/comments/{comment_id}")
+    assert del_c.status_code == 200
+    assert del_c.get_json()["clip"]["comment_count"] == 0
+

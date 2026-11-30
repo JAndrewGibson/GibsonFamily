@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../api';
+import InfoTip from './InfoTip';
 import {
   ArrowDownRight,
   ArrowRight,
@@ -960,6 +961,8 @@ export default function MonthRecapModal({
   const overview = recap?.overview || {};
   const trends = recap?.trends || {};
   const funFacts = recap?.fun_facts || {};
+  const bufferTooltip =
+    'Buffer Money is your unallocated monthly surplus (earned inflow minus expenses and Savings category allocations). It stays in your checking account as a cash cushion and is NOT counted as allocated savings.';
   const pendingBadgesList = badgeShowroom.filter((b) => !b.unlocked && b.pending_unlock);
   const shameBadgesCount = badgeShowroom.filter((b) => b.is_shame).length;
   const filteredBadges = badgeShowroom.filter((b) => {
@@ -989,15 +992,13 @@ export default function MonthRecapModal({
       }}
     >
       <div
-        className={`month-recap-container ${
-          ceremonyPhase === 'slam'
-            ? ceremonyMode === 'shame'
-              ? 'recap-slam-shake shame-shake'
-              : 'recap-slam-shake'
-            : ''
-        } ${isShameCeremonyActive ? 'shame-mode-active' : ''} ${
-          isPositiveChampionActive ? 'positive-champion-active' : ''
-        }`}
+        className={`month-recap-container ${ceremonyPhase === 'slam'
+          ? ceremonyMode === 'shame'
+            ? 'recap-slam-shake shame-shake'
+            : 'recap-slam-shake'
+          : ''
+          } ${isShameCeremonyActive ? 'shame-mode-active' : ''} ${isPositiveChampionActive ? 'positive-champion-active' : ''
+          }`}
         onClick={(e) => e.stopPropagation()}
         style={{
           width: 'min(94vw, 540px)',
@@ -1111,1027 +1112,1106 @@ export default function MonthRecapModal({
           }}
         >
           <div style={{ marginTop: 'auto', marginBottom: 'auto', width: '100%' }}>
-          {loading ? (
-            <div style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
-              Cooking up your {selectedMonth} Recap...
-            </div>
-          ) : (
-            <>
-              {/* SLIDE 0: Cover & Household Persona */}
-              {slideIndex === 0 && (
-                <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.25rem' }}>
-                  <div className="recap-cover-pill">
-                    <Sparkles size={14} color="var(--amber)" />
-                    Household Financial Wrapped
-                  </div>
-
-                  <h1 className="recap-cover-title">
-                    {recap?.month_label}
-                  </h1>
-
-                  <div
-                    className="recap-persona-card"
-                    style={{
-                      padding: '1.75rem 1.5rem',
-                      borderRadius: '20px',
-                      background: persona.theme_gradient,
-                      border: '1px solid rgba(255, 255, 255, 0.2)',
-                      width: '100%',
-                      maxWidth: '380px',
-                    }}
-                  >
-                    <div style={{ fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'rgba(255,255,255,0.85)', fontWeight: 700 }}>
-                      YOUR HOUSEHOLD ARCHETYPE
+            {loading ? (
+              <div style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+                Cooking up your {selectedMonth} Recap...
+              </div>
+            ) : (
+              <>
+                {/* SLIDE 0: Cover & Household Persona */}
+                {slideIndex === 0 && (
+                  <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.25rem' }}>
+                    <div className="recap-cover-pill">
+                      <Sparkles size={14} color="var(--amber)" />
+                      Household Financial Wrapped
                     </div>
-                    <div style={{ fontSize: '1.8rem', fontWeight: 900, color: '#fff', marginTop: '0.3rem', letterSpacing: '-0.02em' }}>
-                      {persona.title}
-                    </div>
-                    <div style={{ fontSize: '0.9rem', fontWeight: 600, color: '#fef08a', marginTop: '0.2rem' }}>
-                      {persona.tagline}
-                    </div>
-                    <p style={{ margin: '0.85rem 0 0 0', fontSize: '0.86rem', color: 'rgba(255,255,255,0.92)', lineHeight: 1.45 }}>
-                      {persona.description}
-                    </p>
-                  </div>
 
-                  <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                    Tap anywhere or click Next to explore your recap →
-                  </div>
-                </div>
-              )}
+                    <h1 className="recap-cover-title">
+                      {recap?.month_label}
+                    </h1>
 
-              {/* SLIDE 1: Inflow, Outflow & Trends */}
-              {slideIndex === 1 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-                  <div style={{ textAlign: 'center' }}>
-                    <span
+                    <div
+                      className="recap-persona-card"
                       style={{
-                        fontSize: '0.75rem',
-                        fontWeight: 700,
-                        textTransform: 'uppercase',
-                        color: 'var(--text-muted)',
-                        letterSpacing: '0.06em',
+                        padding: '1.75rem 1.5rem',
+                        borderRadius: '20px',
+                        background: persona.theme_gradient,
+                        border: '1px solid rgba(255, 255, 255, 0.2)',
+                        width: '100%',
+                        maxWidth: '380px',
                       }}
                     >
-                      THE BOTTOM LINE
-                    </span>
-                    <h2 style={{ margin: '0.2rem 0 0 0', fontSize: '1.65rem', fontWeight: 800 }}>
-                      Inflow & Outflow
-                    </h2>
-                  </div>
-
-                  {/* Net Cash Flow Card */}
-                  <div
-                    style={{
-                      background: 'linear-gradient(135deg, rgba(6, 182, 212, 0.15) 0%, rgba(16, 185, 129, 0.15) 100%)',
-                      border: '1px solid rgba(6, 182, 212, 0.4)',
-                      borderRadius: '16px',
-                      padding: '1.25rem',
-                      textAlign: 'center',
-                    }}
-                  >
-                    <div style={{ fontSize: '0.78rem', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 600 }}>
-                      Net Cash Flow
-                    </div>
-                    <div style={{ fontSize: '2.2rem', fontWeight: 900, color: Number(overview.net_cashflow) >= 0 ? '#10b981' : '#f43f5e', marginTop: '0.2rem' }}>
-                      {fmtSignedMoney(overview.net_cashflow)}
-                    </div>
-                    <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
-                      Household Savings Rate: <strong style={{ color: 'var(--text-main)' }}>{overview.savings_rate_pct}%</strong>
-                    </div>
-                  </div>
-
-                  {/* Income vs Spent Grid */}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.85rem' }}>
-                    <div style={{ background: 'var(--bg-panel)', padding: '1rem', borderRadius: '12px', border: '1px solid var(--border)' }}>
-                      <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>
-                        Earned Inflow
+                      <div style={{ fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'rgba(255,255,255,0.85)', fontWeight: 700 }}>
+                        YOUR HOUSEHOLD ARCHETYPE
                       </div>
-                      <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#10b981', marginTop: '0.2rem' }}>
-                        ${fmtMoney(overview.total_income)}
+                      <div style={{ fontSize: '1.8rem', fontWeight: 900, color: '#fff', marginTop: '0.3rem', letterSpacing: '-0.02em' }}>
+                        {persona.title}
                       </div>
-                      {Number(overview.projected_income || 0) > 0 && (
-                        <div style={{ fontSize: '0.72rem', color: overview.exceeded_income_projection ? '#10b981' : 'var(--text-muted)', marginTop: '0.2rem', fontWeight: overview.exceeded_income_projection ? 700 : 400 }}>
-                          Projected: ${fmtMoney(overview.projected_income)}
-                          {overview.exceeded_income_projection && Number(overview.excess_income || 0) > 0
-                            ? ` (+$${fmtMoney(overview.excess_income)} / +${overview.income_vs_projected_pct}%)`
-                            : ''}
-                        </div>
-                      )}
-                      {trends.mom_income_trend && (
-                        <div style={{ fontSize: '0.72rem', color: '#10b981', marginTop: '0.25rem', fontWeight: 600 }}>
-                          {trends.mom_income_trend}
-                        </div>
-                      )}
+                      <div style={{ fontSize: '0.9rem', fontWeight: 600, color: '#fef08a', marginTop: '0.2rem' }}>
+                        {persona.tagline}
+                      </div>
+                      <p style={{ margin: '0.85rem 0 0 0', fontSize: '0.86rem', color: 'rgba(255,255,255,0.92)', lineHeight: 1.45 }}>
+                        {persona.description}
+                      </p>
                     </div>
 
-                    <div style={{ background: 'var(--bg-panel)', padding: '1rem', borderRadius: '12px', border: '1px solid var(--border)' }}>
-                      <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>
-                        Total Spent
-                      </div>
-                      <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#f43f5e', marginTop: '0.2rem' }}>
-                        ${fmtMoney(overview.total_spent)}
-                      </div>
-                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
-                        of ${fmtMoney(overview.total_budget)} limit
-                      </div>
+                    <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                      Tap anywhere or click Next to explore your recap →
                     </div>
                   </div>
+                )}
 
-                  {/* Key Trends (MoM and YoY) Highlight Pill Cards */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.25rem' }}>
-                    {trends.mom_spend_trend && (
-                      <div className="recap-trend-pill is-indigo">
-                        {trends.mom_spend_trend.includes('down') ? (
-                          <TrendingDown size={18} color="#10b981" />
-                        ) : (
-                          <TrendingUp size={18} color="#f43f5e" />
-                        )}
-                        <span>{trends.mom_spend_trend}</span>
-                      </div>
-                    )}
-
-                    {trends.yoy_spend_trend && (
-                      <div className="recap-trend-pill is-green">
-                        <Award size={18} color="#10b981" />
-                        <span>{trends.yoy_spend_trend}</span>
-                      </div>
-                    )}
-                  </div>
-
-                  <AnimatedMonthlySpendChart
-                    key={`spend-chart-${recap?.budget_month}-${slideIndex}`}
-                    dailySpending={recap?.daily_spending}
-                    peakDay={recap?.peak_spending_day}
-                    totalBudget={overview.total_budget}
-                  />
-                </div>
-              )}
-
-              {/* SLIDE 2: Top Spending Categories (Spotify Top Tracks Style) */}
-              {slideIndex === 2 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
-                  <div style={{ textAlign: 'center' }}>
-                    <span
-                      style={{
-                        fontSize: '0.75rem',
-                        fontWeight: 700,
-                        textTransform: 'uppercase',
-                        color: 'var(--text-muted)',
-                        letterSpacing: '0.06em',
-                      }}
-                    >
-                      HEAVY HITTERS
-                    </span>
-                    <h2 style={{ margin: '0.2rem 0 0 0', fontSize: '1.65rem', fontWeight: 800 }}>
-                      Top Categories
-                    </h2>
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-                    {recap?.top_categories?.map((cat) => (
-                      <div
-                        key={cat.category}
+                {/* SLIDE 1: Inflow, Outflow & Trends */}
+                {slideIndex === 1 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+                    <div style={{ textAlign: 'center' }}>
+                      <span
                         style={{
-                          background: 'var(--bg-panel)',
-                          border: '1px solid var(--border)',
-                          borderRadius: '12px',
-                          padding: '0.85rem 1rem',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '0.35rem',
+                          fontSize: '0.75rem',
+                          fontWeight: 700,
+                          textTransform: 'uppercase',
+                          color: 'var(--text-muted)',
+                          letterSpacing: '0.06em',
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                            <span
-                              style={{
-                                fontSize: '0.9rem',
-                                fontWeight: 800,
-                                color: cat.rank === 1 ? 'var(--amber)' : 'var(--text-muted)',
-                                width: '22px',
-                              }}
-                            >
-                              #{cat.rank}
-                            </span>
-                            <span style={{ fontWeight: 700, fontSize: '0.95rem' }}>{cat.category}</span>
-                          </div>
-                          <div style={{ textAlign: 'right' }}>
-                            <span style={{ fontWeight: 800, fontSize: '0.95rem', color: 'var(--text-main)' }}>
-                              ${fmtMoney(cat.spent)}
-                            </span>
-                            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginLeft: '0.4rem' }}>
-                              ({cat.pct}%)
-                            </span>
-                          </div>
-                        </div>
+                        THE BOTTOM LINE
+                      </span>
+                      <h2 style={{ margin: '0.2rem 0 0 0', fontSize: '1.65rem', fontWeight: 800 }}>
+                        Inflow & Outflow
+                      </h2>
+                    </div>
 
-                        {/* Progress Bar */}
-                        <div style={{ height: '5px', background: 'rgba(148, 163, 184, 0.25)', borderRadius: '3px', overflow: 'hidden' }}>
-                          <div
-                            style={{
-                              width: `${Math.min(cat.pct, 100)}%`,
-                              height: '100%',
-                              background: cat.color || '#6366f1',
-                              borderRadius: '3px',
-                            }}
-                          />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  {recap?.top_categories?.[0] && (
+                    {/* Net Cash Flow Card */}
                     <div
                       style={{
-                        padding: '0.75rem 1rem',
-                        background: 'var(--bg-panel)',
-                        borderRadius: '10px',
-                        border: '1px solid var(--border)',
-                        fontSize: '0.82rem',
-                        color: 'var(--text-muted)',
+                        background: 'linear-gradient(135deg, rgba(6, 182, 212, 0.15) 0%, rgba(16, 185, 129, 0.15) 100%)',
+                        border: '1px solid rgba(6, 182, 212, 0.4)',
+                        borderRadius: '16px',
+                        padding: '1.25rem',
                         textAlign: 'center',
                       }}
                     >
-                      💡 Your #1 spot was <strong>{recap.top_categories[0].category}</strong>, accounting for{' '}
-                      <strong>{recap.top_categories[0].pct}%</strong> of all spending.
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* SLIDE 3: Merchant Spotlight & Biggest Splash */}
-              {slideIndex === 3 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-                  <div style={{ textAlign: 'center' }}>
-                    <span
-                      style={{
-                        fontSize: '0.75rem',
-                        fontWeight: 700,
-                        textTransform: 'uppercase',
-                        color: 'var(--text-muted)',
-                        letterSpacing: '0.06em',
-                      }}
-                    >
-                      MERCHANT SPOTLIGHT
-                    </span>
-                    <h2 style={{ margin: '0.2rem 0 0 0', fontSize: '1.65rem', fontWeight: 800 }}>
-                      Favorites & Splashes
-                    </h2>
-                  </div>
-
-                  {/* Top Merchant */}
-                  {recap?.top_merchant ? (
-                    <div
-                      style={{
-                        background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(236, 72, 153, 0.15) 100%)',
-                        border: '1px solid rgba(245, 158, 11, 0.4)',
-                        borderRadius: '16px',
-                        padding: '1.25rem',
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--amber)', fontSize: '0.76rem', textTransform: 'uppercase', fontWeight: 700 }}>
-                        <Flame size={16} />
-                        MOST FREQUENTED SPOT
+                      <div style={{ fontSize: '0.78rem', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 600 }}>
+                        Net Cash Flow
                       </div>
-                      <div className="recap-highlight-title" style={{ fontSize: '1.6rem', fontWeight: 900, marginTop: '0.35rem' }}>
-                        {recap.top_merchant.name}
+                      <div style={{ fontSize: '2.2rem', fontWeight: 900, color: Number(overview.net_cashflow) >= 0 ? '#10b981' : '#f43f5e', marginTop: '0.2rem' }}>
+                        {fmtSignedMoney(overview.net_cashflow)}
                       </div>
-                      <div className="recap-highlight-amber-accent" style={{ fontSize: '0.9rem', marginTop: '0.25rem', fontWeight: 600 }}>
-                        Visited {recap.top_merchant.count} times this month (${fmtMoney(recap.top_merchant.total_spent)} total)
-                      </div>
-                      <div className="recap-highlight-sub" style={{ fontSize: '0.8rem', marginTop: '0.4rem' }}>
-                        You are practically on a first-name basis here! 🛒
+                      <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
+                        Allocated Savings Rate: <strong style={{ color: 'var(--text-main)' }}>{overview.savings_rate_pct ?? 0}%</strong>
                       </div>
                     </div>
-                  ) : null}
 
-                  {/* Biggest Single Splash */}
-                  {recap?.biggest_purchase ? (
-                    <div
-                      style={{
-                        background: 'var(--bg-panel)',
-                        border: '1px solid var(--border)',
-                        borderRadius: '16px',
-                        padding: '1.15rem',
-                      }}
-                    >
-                      <div style={{ fontSize: '0.74rem', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 600 }}>
-                        BIGGEST SINGLE PURCHASE
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '0.35rem' }}>
-                        <div style={{ fontWeight: 800, fontSize: '1.15rem' }}>
-                          {recap.biggest_purchase.name}
+                    {/* Allocated Savings vs Buffer Money Split */}
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.85rem' }}>
+                      <div style={{ background: 'rgba(16, 185, 129, 0.08)', padding: '0.85rem 0.95rem', borderRadius: '12px', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
+                        <div style={{ fontSize: '0.7rem', color: '#10b981', textTransform: 'uppercase', fontWeight: 700 }}>
+                          Allocated to Savings
                         </div>
-                        <div style={{ fontSize: '1.3rem', fontWeight: 900, color: '#f43f5e' }}>
-                          ${fmtMoney(recap.biggest_purchase.amount)}
+                        <div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#10b981', marginTop: '0.18rem' }}>
+                          ${fmtMoney(overview.allocated_to_savings)}
+                        </div>
+                        <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
+                          Counted in Savings category
                         </div>
                       </div>
-                      <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
-                        Logged on {recap.biggest_purchase.date} in {recap.biggest_purchase.category}
+
+                      <div style={{ background: 'rgba(6, 182, 212, 0.08)', padding: '0.85rem 0.95rem', borderRadius: '12px', border: '1px solid rgba(6, 182, 212, 0.3)' }}>
+                        <div style={{ fontSize: '0.7rem', color: '#06b6d4', textTransform: 'uppercase', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                          <span>Buffer Money</span>
+                          <InfoTip text={bufferTooltip} size={13} align="right" />
+                        </div>
+                        <div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#06b6d4', marginTop: '0.18rem' }}>
+                          ${fmtMoney(overview.buffer_money)}
+                        </div>
+                        <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
+                          Surplus • Not in savings
+                        </div>
                       </div>
                     </div>
-                  ) : null}
-                </div>
-              )}
 
-              {/* SLIDE 4: Budget MVPs & Rollover Heroes */}
-              {slideIndex === 4 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-                  <div style={{ textAlign: 'center' }}>
-                    <span
-                      style={{
-                        fontSize: '0.75rem',
-                        fontWeight: 700,
-                        textTransform: 'uppercase',
-                        color: 'var(--text-muted)',
-                        letterSpacing: '0.06em',
-                      }}
-                    >
-                      WINS & SAVINGS
-                    </span>
-                    <h2 style={{ margin: '0.2rem 0 0 0', fontSize: '1.65rem', fontWeight: 800 }}>
-                      Budget MVPs & Rollovers
-                    </h2>
+                    {/* Income vs Spent Grid */}
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.85rem' }}>
+                      <div style={{ background: 'var(--bg-panel)', padding: '1rem', borderRadius: '12px', border: '1px solid var(--border)' }}>
+                        <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>
+                          Earned Inflow
+                        </div>
+                        <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#10b981', marginTop: '0.2rem' }}>
+                          ${fmtMoney(overview.total_income)}
+                        </div>
+                        {Number(overview.projected_income || 0) > 0 && (
+                          <div style={{ fontSize: '0.72rem', color: overview.exceeded_income_projection ? '#10b981' : 'var(--text-muted)', marginTop: '0.2rem', fontWeight: overview.exceeded_income_projection ? 700 : 400 }}>
+                            Projected: ${fmtMoney(overview.projected_income)}
+                            {overview.exceeded_income_projection && Number(overview.excess_income || 0) > 0
+                              ? ` (+$${fmtMoney(overview.excess_income)} / +${overview.income_vs_projected_pct}%)`
+                              : ''}
+                          </div>
+                        )}
+                        {trends.mom_income_trend && (
+                          <div style={{ fontSize: '0.72rem', color: '#10b981', marginTop: '0.25rem', fontWeight: 600 }}>
+                            {trends.mom_income_trend}
+                          </div>
+                        )}
+                      </div>
+
+                      <div style={{ background: 'var(--bg-panel)', padding: '1rem', borderRadius: '12px', border: '1px solid var(--border)' }}>
+                        <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>
+                          Total Spent
+                        </div>
+                        <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#f43f5e', marginTop: '0.2rem' }}>
+                          ${fmtMoney(overview.total_spent)}
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
+                          of ${fmtMoney(overview.total_budget)} limit
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Key Trends (MoM and YoY) Highlight Pill Cards */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.25rem' }}>
+                      {trends.mom_spend_trend && (
+                        <div className="recap-trend-pill is-indigo">
+                          {trends.mom_spend_trend.includes('down') ? (
+                            <TrendingDown size={18} color="#10b981" />
+                          ) : (
+                            <TrendingUp size={18} color="#f43f5e" />
+                          )}
+                          <span>{trends.mom_spend_trend}</span>
+                        </div>
+                      )}
+
+                      {trends.yoy_spend_trend && (
+                        <div className="recap-trend-pill is-green">
+                          <Award size={18} color="#10b981" />
+                          <span>{trends.yoy_spend_trend}</span>
+                        </div>
+                      )}
+                    </div>
+
+                    <AnimatedMonthlySpendChart
+                      key={`spend-chart-${recap?.budget_month}-${slideIndex}`}
+                      dailySpending={recap?.daily_spending}
+                      peakDay={recap?.peak_spending_day}
+                      totalBudget={overview.total_budget}
+                    />
                   </div>
+                )}
 
-                  {/* Budget MVP Category */}
-                  {recap?.budget_mvp ? (
-                    <div
-                      style={{
-                        background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.15) 0%, rgba(6, 182, 212, 0.15) 100%)',
-                        border: '1px solid rgba(16, 185, 129, 0.4)',
-                        borderRadius: '16px',
-                        padding: '1.25rem',
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--green)', fontSize: '0.76rem', textTransform: 'uppercase', fontWeight: 700 }}>
-                        <Award size={16} />
-                        BUDGET MVP OF THE MONTH
-                      </div>
-                      <div className="recap-highlight-title" style={{ fontSize: '1.6rem', fontWeight: 900, marginTop: '0.35rem' }}>
-                        {recap.budget_mvp.category}
-                      </div>
-                      <div className="recap-highlight-green-accent" style={{ fontSize: '1.05rem', fontWeight: 700, marginTop: '0.2rem' }}>
-                        +${fmtMoney(recap.budget_mvp.saved)} Under Limit!
-                      </div>
-                      <div className="recap-highlight-sub" style={{ fontSize: '0.82rem', marginTop: '0.35rem' }}>
-                        {recap.budget_mvp.comment}
-                      </div>
+                {/* SLIDE 2: Top Spending Categories (Spotify Top Tracks Style) */}
+                {slideIndex === 2 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
+                    <div style={{ textAlign: 'center' }}>
+                      <span
+                        style={{
+                          fontSize: '0.75rem',
+                          fontWeight: 700,
+                          textTransform: 'uppercase',
+                          color: 'var(--text-muted)',
+                          letterSpacing: '0.06em',
+                        }}
+                      >
+                        HEAVY HITTERS
+                      </span>
+                      <h2 style={{ margin: '0.2rem 0 0 0', fontSize: '1.65rem', fontWeight: 800 }}>
+                        Top Categories
+                      </h2>
                     </div>
-                  ) : null}
 
-                  {/* Partner Spending Money Rollover Carryovers */}
-                  <div>
-                    <div style={{ fontSize: '0.76rem', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 600, marginBottom: '0.5rem' }}>
-                      PARTNER SPENDING MONEY ROLLOVERS
-                    </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                      {recap?.partner_rollovers?.map((p) => {
-                        const hasPositive = p.rollover_out > 0;
-                        return (
-                          <div
-                            key={p.partner_name}
-                            style={{
-                              background: 'var(--bg-panel)',
-                              border: '1px solid var(--border)',
-                              borderRadius: '12px',
-                              padding: '0.85rem 1rem',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                            }}
-                          >
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                      {recap?.top_categories?.map((cat) => (
+                        <div
+                          key={cat.category}
+                          style={{
+                            background: 'var(--bg-panel)',
+                            border: '1px solid var(--border)',
+                            borderRadius: '12px',
+                            padding: '0.85rem 1rem',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '0.35rem',
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
                               <span
                                 style={{
-                                  width: '28px',
-                                  height: '28px',
-                                  borderRadius: '50%',
-                                  background: p.avatar_color || '#6366f1',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  color: '#fff',
-                                  fontSize: '0.8rem',
-                                  fontWeight: 700,
+                                  fontSize: '0.9rem',
+                                  fontWeight: 800,
+                                  color: cat.rank === 1 ? 'var(--amber)' : 'var(--text-muted)',
+                                  width: '22px',
                                 }}
                               >
-                                {p.partner_name[0]}
+                                #{cat.rank}
                               </span>
-                              <div>
-                                <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>{p.partner_name}</div>
-                                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                                  Spent ${fmtMoney(p.spent)} of ${fmtMoney(p.monthly_limit)}
+                              <span style={{ fontWeight: 700, fontSize: '0.95rem' }}>{cat.category}</span>
+                            </div>
+                            <div style={{ textAlign: 'right' }}>
+                              <span style={{ fontWeight: 800, fontSize: '0.95rem', color: 'var(--text-main)' }}>
+                                ${fmtMoney(cat.spent)}
+                              </span>
+                              <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginLeft: '0.4rem' }}>
+                                ({cat.pct}%)
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Progress Bar */}
+                          <div style={{ height: '5px', background: 'rgba(148, 163, 184, 0.25)', borderRadius: '3px', overflow: 'hidden' }}>
+                            <div
+                              style={{
+                                width: `${Math.min(cat.pct, 100)}%`,
+                                height: '100%',
+                                background: cat.color || '#6366f1',
+                                borderRadius: '3px',
+                              }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {recap?.top_categories?.[0] && (
+                      <div
+                        style={{
+                          padding: '0.75rem 1rem',
+                          background: 'var(--bg-panel)',
+                          borderRadius: '10px',
+                          border: '1px solid var(--border)',
+                          fontSize: '0.82rem',
+                          color: 'var(--text-muted)',
+                          textAlign: 'center',
+                        }}
+                      >
+                        💡 Your #1 spot was <strong>{recap.top_categories[0].category}</strong>, accounting for{' '}
+                        <strong>{recap.top_categories[0].pct}%</strong> of all spending.
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* SLIDE 3: Merchant Spotlight & Biggest Splash */}
+                {slideIndex === 3 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+                    <div style={{ textAlign: 'center' }}>
+                      <span
+                        style={{
+                          fontSize: '0.75rem',
+                          fontWeight: 700,
+                          textTransform: 'uppercase',
+                          color: 'var(--text-muted)',
+                          letterSpacing: '0.06em',
+                        }}
+                      >
+                        MERCHANT SPOTLIGHT
+                      </span>
+                      <h2 style={{ margin: '0.2rem 0 0 0', fontSize: '1.65rem', fontWeight: 800 }}>
+                        Favorites & Splashes
+                      </h2>
+                    </div>
+
+                    {/* Top Merchant */}
+                    {recap?.top_merchant ? (
+                      <div
+                        style={{
+                          background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(236, 72, 153, 0.15) 100%)',
+                          border: '1px solid rgba(245, 158, 11, 0.4)',
+                          borderRadius: '16px',
+                          padding: '1.25rem',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--amber)', fontSize: '0.76rem', textTransform: 'uppercase', fontWeight: 700 }}>
+                          <Flame size={16} />
+                          MOST FREQUENTED SPOT
+                        </div>
+                        <div className="recap-highlight-title" style={{ fontSize: '1.6rem', fontWeight: 900, marginTop: '0.35rem' }}>
+                          {recap.top_merchant.name}
+                        </div>
+                        <div className="recap-highlight-amber-accent" style={{ fontSize: '0.9rem', marginTop: '0.25rem', fontWeight: 600 }}>
+                          Visited {recap.top_merchant.count} times this month (${fmtMoney(recap.top_merchant.total_spent)} total)
+                        </div>
+                        <div className="recap-highlight-sub" style={{ fontSize: '0.8rem', marginTop: '0.4rem' }}>
+                          You are practically on a first-name basis here! 🛒
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {/* Biggest Single Splash */}
+                    {recap?.biggest_purchase ? (
+                      <div
+                        style={{
+                          background: 'var(--bg-panel)',
+                          border: '1px solid var(--border)',
+                          borderRadius: '16px',
+                          padding: '1.15rem',
+                        }}
+                      >
+                        <div style={{ fontSize: '0.74rem', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 600 }}>
+                          BIGGEST SINGLE PURCHASE
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '0.35rem' }}>
+                          <div style={{ fontWeight: 800, fontSize: '1.15rem' }}>
+                            {recap.biggest_purchase.name}
+                          </div>
+                          <div style={{ fontSize: '1.3rem', fontWeight: 900, color: '#f43f5e' }}>
+                            ${fmtMoney(recap.biggest_purchase.amount)}
+                          </div>
+                        </div>
+                        <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
+                          Logged on {recap.biggest_purchase.date} in {recap.biggest_purchase.category}
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                )}
+
+                {/* SLIDE 4: Budget MVPs & Rollover Heroes */}
+                {slideIndex === 4 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+                    <div style={{ textAlign: 'center' }}>
+                      <span
+                        style={{
+                          fontSize: '0.75rem',
+                          fontWeight: 700,
+                          textTransform: 'uppercase',
+                          color: 'var(--text-muted)',
+                          letterSpacing: '0.06em',
+                        }}
+                      >
+                        WINS & SAVINGS
+                      </span>
+                      <h2 style={{ margin: '0.2rem 0 0 0', fontSize: '1.65rem', fontWeight: 800 }}>
+                        Budget MVPs & Rollovers
+                      </h2>
+                    </div>
+
+                    {/* Budget MVP Category */}
+                    {recap?.budget_mvp ? (
+                      <div
+                        style={{
+                          background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.15) 0%, rgba(6, 182, 212, 0.15) 100%)',
+                          border: '1px solid rgba(16, 185, 129, 0.4)',
+                          borderRadius: '16px',
+                          padding: '1.25rem',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--green)', fontSize: '0.76rem', textTransform: 'uppercase', fontWeight: 700 }}>
+                          <Award size={16} />
+                          BUDGET MVP OF THE MONTH
+                        </div>
+                        <div className="recap-highlight-title" style={{ fontSize: '1.6rem', fontWeight: 900, marginTop: '0.35rem' }}>
+                          {recap.budget_mvp.category}
+                        </div>
+                        <div className="recap-highlight-green-accent" style={{ fontSize: '1.05rem', fontWeight: 700, marginTop: '0.2rem' }}>
+                          +${fmtMoney(recap.budget_mvp.saved)} Under Limit!
+                        </div>
+                        <div className="recap-highlight-sub" style={{ fontSize: '0.82rem', marginTop: '0.35rem' }}>
+                          {recap.budget_mvp.comment}
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {/* Partner Spending Money Rollover Carryovers */}
+                    <div>
+                      <div style={{ fontSize: '0.76rem', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 600, marginBottom: '0.5rem' }}>
+                        PARTNER SPENDING MONEY ROLLOVERS
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                        {recap?.partner_rollovers?.map((p) => {
+                          const hasPositive = p.rollover_out > 0;
+                          return (
+                            <div
+                              key={p.partner_name}
+                              style={{
+                                background: 'var(--bg-panel)',
+                                border: '1px solid var(--border)',
+                                borderRadius: '12px',
+                                padding: '0.85rem 1rem',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                              }}
+                            >
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                                <span
+                                  style={{
+                                    width: '28px',
+                                    height: '28px',
+                                    borderRadius: '50%',
+                                    background: p.avatar_color || '#6366f1',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    color: '#fff',
+                                    fontSize: '0.8rem',
+                                    fontWeight: 700,
+                                  }}
+                                >
+                                  {p.partner_name[0]}
+                                </span>
+                                <div>
+                                  <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>{p.partner_name}</div>
+                                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                                    Spent ${fmtMoney(p.spent)} of ${fmtMoney(p.monthly_limit)}
+                                  </div>
+                                </div>
+                              </div>
+                              <div style={{ textAlign: 'right' }}>
+                                <div style={{ fontWeight: 800, fontSize: '0.98rem', color: hasPositive ? '#818cf8' : 'var(--text-muted)' }}>
+                                  {fmtSignedMoney(p.rollover_out)}
+                                </div>
+                                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                                  {hasPositive ? 'rolls forward' : 'carryover'}
                                 </div>
                               </div>
                             </div>
-                            <div style={{ textAlign: 'right' }}>
-                              <div style={{ fontWeight: 800, fontSize: '0.98rem', color: hasPositive ? '#818cf8' : 'var(--text-muted)' }}>
-                                {fmtSignedMoney(p.rollover_out)}
-                              </div>
-                              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                                {hasPositive ? 'rolls forward' : 'carryover'}
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* SLIDE 5: Allocated Savings & Buffer Money Celebration */}
+                {slideIndex === 5 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem', textAlign: 'center' }}>
+                    <div>
+                      <span
+                        style={{
+                          fontSize: '0.75rem',
+                          fontWeight: 700,
+                          textTransform: 'uppercase',
+                          color: 'var(--text-muted)',
+                          letterSpacing: '0.06em',
+                        }}
+                      >
+                        SAVINGS & CHECKING CUSHION
+                      </span>
+                      <h2 style={{ margin: '0.2rem 0 0 0', fontSize: '1.6rem', fontWeight: 800 }}>
+                        Savings & Buffer Money
+                      </h2>
+                    </div>
+
+                    <div
+                      style={{
+                        background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.2) 0%, rgba(99, 102, 241, 0.18) 100%)',
+                        border: '1px solid rgba(16, 185, 129, 0.45)',
+                        borderRadius: '20px',
+                        padding: '1.45rem 1.25rem',
+                      }}
+                    >
+                      <PiggyBank size={38} color="#10b981" style={{ margin: '0 auto 0.4rem auto' }} />
+                      <div style={{ fontSize: '0.74rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#10b981' }}>
+                        Actually Allocated to Savings
+                      </div>
+                      <div className="recap-highlight-title" style={{ fontSize: '2.35rem', fontWeight: 900, marginTop: '0.15rem' }}>
+                        ${fmtMoney(overview.allocated_to_savings)}
+                      </div>
+                      <div className="recap-highlight-green-accent" style={{ fontSize: '0.9rem', fontWeight: 700, marginTop: '0.25rem' }}>
+                        {overview.savings_rate_pct ?? 0}% of Monthly Inflow Allocated to Savings
+                      </div>
+                      <p className="recap-highlight-sub" style={{ margin: '0.55rem auto 0 auto', maxWidth: '380px', fontSize: '0.8rem', lineHeight: 1.4 }}>
+                        Only amounts put into your <strong>Savings</strong> category are counted here as true allocated savings.
+                      </p>
+                    </div>
+
+                    <div
+                      style={{
+                        background: 'var(--bg-panel)',
+                        border: '1px solid rgba(6, 182, 212, 0.35)',
+                        borderRadius: '16px',
+                        padding: '1rem 1.15rem',
+                        textAlign: 'left',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.85rem',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <div style={{ flex: '1 1 200px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.76rem', fontWeight: 800, textTransform: 'uppercase', color: '#06b6d4' }}>
+                          <span>Buffer Money (Checking Surplus)</span>
+                          <InfoTip text={bufferTooltip} size={14} />
+                        </div>
+                        <div style={{ fontSize: '0.79rem', color: 'var(--text-muted)', marginTop: '0.22rem', lineHeight: 1.38 }}>
+                          {Number(overview.buffer_swept_to_savings || 0) > 0 ? (
+                            <span>
+                              🛋️ <strong>Change under the cushions!</strong> You put{' '}
+                              <strong style={{ color: '#10b981' }}>
+                                ${fmtMoney(overview.buffer_swept_to_savings)}
+                              </strong>{' '}
+                              more into Savings than this month&apos;s net inflow — sweeping Buffer Money into savings!
+                            </span>
+                          ) : Number(overview.buffer_money || 0) > 0 ? (
+                            'Unallocated surplus kept in your checking account — not allocated to savings.'
+                          ) : (
+                            'No unallocated checking surplus remaining outside your Savings category.'
+                          )}
+                          {!recap?.is_closed && Number(overview.recommended_savings_transfer || 0) > 0 && (
+                            <span style={{ display: 'block', marginTop: '0.22rem', color: 'var(--primary)', fontWeight: 600 }}>
+                              Suggested transfer prompt: ${fmtMoney(overview.recommended_savings_transfer)}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div style={{ textAlign: 'right' }}>
+                        <div style={{ fontSize: '1.35rem', fontWeight: 900, color: '#06b6d4' }}>
+                          ${fmtMoney(overview.buffer_money)}
+                        </div>
+                        <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                          Not allocated to savings
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Milestone Badges */}
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+                        <div style={{ fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 600 }}>
+                          {recap?.milestones?.length > 0
+                            ? `BADGES UNLOCKED THIS MONTH (${recap.milestones.length}/${badgeShowroom.length || 55})`
+                            : pendingBadgesList.length > 0
+                              ? `READY TO UNLOCK ON MONTH CLOSE (${pendingBadgesList.length} PREVIEW)`
+                              : `BADGES UNLOCKED THIS MONTH (0/${badgeShowroom.length || 55})`}
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem' }}
+                          onClick={() => setSlideIndex(7)}
+                        >
+                          Open Badge Showroom →
+                        </button>
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '0.5rem' }}>
+                        {(recap?.milestones?.length > 0 ? recap.milestones : pendingBadgesList).map((m) => (
+                          <div
+                            key={m.id}
+                            style={{
+                              background: m.unlocked ? 'var(--bg-panel)' : 'rgba(245, 158, 11, 0.08)',
+                              border: m.unlocked ? '1px solid var(--border)' : '1px dashed rgba(245, 158, 11, 0.45)',
+                              borderRadius: '10px',
+                              padding: '0.65rem',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              alignItems: 'center',
+                              gap: '0.2rem',
+                            }}
+                          >
+                            <span style={{ fontSize: '1.2rem' }}>{m.emoji || '🏆'}</span>
+                            <span style={{ fontWeight: 700, fontSize: '0.78rem' }}>{m.title}</span>
+                            {!m.unlocked && (
+                              <span style={{ fontSize: '0.62rem', fontWeight: 800, color: 'var(--amber)', textTransform: 'uppercase' }}>
+                                ⏳ Unlocks on Close
+                              </span>
+                            )}
+                            <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{m.subtitle}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* SLIDE 6: Month Fun Facts, Pace, Category Swings & Household Activity */}
+                {slideIndex === 6 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+                    <div style={{ textAlign: 'center' }}>
+                      <span
+                        style={{
+                          fontSize: '0.75rem',
+                          fontWeight: 700,
+                          textTransform: 'uppercase',
+                          color: 'var(--text-muted)',
+                          letterSpacing: '0.06em',
+                        }}
+                      >
+                        DEEP DIVE & RHYTHM
+                      </span>
+                      <h2 style={{ margin: '0.2rem 0 0 0', fontSize: '1.55rem', fontWeight: 800 }}>
+                        Month Fun Facts
+                      </h2>
+                    </div>
+
+                    {/* Spending Timing & No-Spend Streak Grid */}
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem' }}>
+                      <div style={{ background: 'var(--bg-panel)', border: '1px solid var(--border)', borderRadius: '12px', padding: '0.8rem' }}>
+                        <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
+                          Favorite Shopping Day
+                        </div>
+                        <div style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--amber)', marginTop: '0.2rem' }}>
+                          {funFacts.favorite_day_of_week?.day_name || 'Saturday'}
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
+                          ${fmtMoney(funFacts.favorite_day_of_week?.spent)} across {funFacts.favorite_day_of_week?.tx_count || 0} purchases
+                        </div>
+                      </div>
+
+                      <div style={{ background: 'var(--bg-panel)', border: '1px solid var(--border)', borderRadius: '12px', padding: '0.8rem' }}>
+                        <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
+                          No-Spend Freeze
+                        </div>
+                        <div style={{ fontSize: '1.15rem', fontWeight: 800, color: '#06b6d4', marginTop: '0.2rem' }}>
+                          {funFacts.no_spend_days_count || 0} $0 Days
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
+                          Longest streak: <strong>{funFacts.longest_no_spend_streak || 0} days</strong> in a row
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Weekday vs Weekend & First-Half vs Second-Half */}
+                    <div style={{ background: 'var(--bg-panel)', border: '1px solid var(--border)', borderRadius: '12px', padding: '0.85rem' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', fontWeight: 700, marginBottom: '0.35rem' }}>
+                        <span>Weekdays: ${fmtMoney(funFacts.weekday_spent)} ({funFacts.weekday_tx_count || 0})</span>
+                        <span style={{ color: '#a855f7' }}>Weekends: ${fmtMoney(funFacts.weekend_spent)} ({funFacts.weekend_tx_count || 0})</span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                        <span>1st Half (Days 1–15): {funFacts.first_half_pct ?? 50}%</span>
+                        <span>2nd Half (Days 16+): {funFacts.second_half_pct ?? 50}%</span>
+                      </div>
+                      <div style={{ fontSize: '0.74rem', color: 'var(--primary)', fontWeight: 600, marginTop: '0.25rem' }}>
+                        Pacing Verdict: {funFacts.pacing_label || 'Evenly Paced Month'}
+                      </div>
+                    </div>
+
+                    {/* Biggest Category Swings (MoM) & Essentials vs Discretionary */}
+                    <div style={{ background: 'var(--bg-panel)', border: '1px solid var(--border)', borderRadius: '12px', padding: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                      <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
+                        Category Swings & Breakdown
+                      </div>
+                      {funFacts.biggest_category_drop && (
+                        <div style={{ fontSize: '0.78rem', color: '#10b981', fontWeight: 600 }}>
+                          ↓ Biggest Drop: <strong>{funFacts.biggest_category_drop.category}</strong> ({fmtSignedMoney(funFacts.biggest_category_drop.delta)} vs last month)
+                        </div>
+                      )}
+                      {funFacts.biggest_category_jump && (
+                        <div style={{ fontSize: '0.78rem', color: '#f43f5e', fontWeight: 600 }}>
+                          ↑ Biggest Jump: <strong>{funFacts.biggest_category_jump.category}</strong> ({fmtSignedMoney(funFacts.biggest_category_jump.delta)} vs last month)
+                        </div>
+                      )}
+                      <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.35rem' }}>
+                        <span>Essentials/Bills: <strong>${fmtMoney(funFacts.essential_spent)}</strong></span>
+                        <span>Discretionary: <strong>${fmtMoney(funFacts.discretionary_spent)}</strong></span>
+                      </div>
+                      <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.35rem' }}>
+                        <span>Refunds Credited: <strong style={{ color: '#10b981' }}>${fmtMoney(funFacts.returns_total)}</strong> ({funFacts.returns_count || 0})</span>
+                        <span>Receipts Split: <strong>{funFacts.split_tx_count || 0}</strong></span>
+                      </div>
+                    </div>
+
+                    {/* Savings, Goals & Couples Household Activity */}
+                    <div style={{ background: 'var(--bg-panel)', border: '1px solid var(--border)', borderRadius: '12px', padding: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                      <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
+                        Vault, Goals & Household Life
+                      </div>
+                      <div style={{ fontSize: '0.78rem', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.35rem' }}>
+                        <span>Savings & Brokerage Vault: <strong style={{ color: '#10b981' }}>${fmtMoney(funFacts.total_savings_brokerage_balance)}</strong></span>
+                        <span>Transfers In: <strong>+${fmtMoney(funFacts.savings_transfers_month)}</strong></span>
+                      </div>
+                      {funFacts.future_purchases?.active_count > 0 && (
+                        <div style={{ fontSize: '0.76rem', color: '#06b6d4' }}>
+                          Big Purchases Roadmap ({funFacts.future_purchases.active_count}): <strong>${fmtMoney(funFacts.future_purchases.total_saved)}</strong> / ${fmtMoney(funFacts.future_purchases.total_target)} ({funFacts.future_purchases.progress_pct}%)
+                        </div>
+                      )}
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.4rem', marginTop: '0.15rem' }}>
+                        <span>✅ Tasks Done: <strong>{funFacts.household_activity?.recurring_tasks_completed || 0}</strong></span>
+                        <span>🛒 Groceries: <strong>{funFacts.household_activity?.groceries_checked || 0}</strong></span>
+                        <span>🎁 Gifts Revealed: <strong>{funFacts.gifts_revealed?.count || 0}</strong></span>
+                        <span>💎 Splendor Games: <strong>{funFacts.household_activity?.splendor_games_completed || 0}</strong></span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* SLIDE 7: Household Badge Showroom & Gamified Badge Slam Ceremony */}
+                {slideIndex === 7 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                    <div style={{ textAlign: 'center' }}>
+                      <span
+                        style={{
+                          fontSize: '0.75rem',
+                          fontWeight: 700,
+                          textTransform: 'uppercase',
+                          color: 'var(--amber)',
+                          letterSpacing: '0.06em',
+                        }}
+                      >
+                        🎆 TROPHY CASE ({unlockedBadgesList.length} OF {badgeShowroom.length || 50} UNLOCKED)
+                      </span>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.6rem', marginTop: '0.2rem', flexWrap: 'wrap' }}>
+                        <h2 style={{ margin: 0, fontSize: '1.55rem', fontWeight: 800 }}>
+                          Badge Showroom
+                        </h2>
+                        {unlockedBadgesList.length > 0 && ceremonyPhase === 'done' && (
+                          <button
+                            type="button"
+                            className="btn-icon-subtle"
+                            style={{
+                              width: '30px',
+                              height: '30px',
+                              borderRadius: '50%',
+                              border: '1px solid rgba(251, 191, 36, 0.45)',
+                              color: 'var(--amber)',
+                              background: 'rgba(251, 191, 36, 0.1)',
+                            }}
+                            title="Replay Unlock Ceremony"
+                            aria-label="Replay Unlock Ceremony"
+                            onClick={() => {
+                              setBadgeFilter('all');
+                              if (unlockedPositiveList.length > 0) {
+                                startCeremony('positive', unlockedShameList.length > 0);
+                              } else if (unlockedShameList.length > 0) {
+                                startCeremony('shame', false);
+                              }
+                            }}
+                          >
+                            <RotateCcw size={14} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Pre-Badge Searchlight Intro (only if > 1 badge unlocked in active ceremony) */}
+                    {ceremonyPhase === 'intro' && (
+                      <div className={`badge-slam-stage badge-ceremony-intro ${ceremonyMode === 'shame' ? 'is-shame' : ''}`}>
+                        <div className={`searchlight-beam searchlight-left ${ceremonyMode === 'shame' ? 'is-shame' : ''}`} />
+                        <div className={`searchlight-beam searchlight-right ${ceremonyMode === 'shame' ? 'is-shame' : ''}`} />
+                        <div className={`ceremony-intro-text ${ceremonyMode === 'shame' ? 'is-shame' : ''}`}>
+                          {ceremonyMode === 'shame'
+                            ? `🚨 ${unlockedShameList.length} Wall of Shame badges triggered!`
+                            : `${unlockedPositiveList.length} badges earned this month!`}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Gamified Badge Crashing Down & Locking-In Stage */}
+                    {(ceremonyPhase === 'slam' || ceremonyPhase === 'collapsing') && ceremonyList[slamIndex] && (
+                      <div
+                        key={`slam-stage-${ceremonyMode}-${ceremonyList[slamIndex].id}-${slamIndex}`}
+                        className={`badge-slam-stage ${ceremonyMode === 'shame' ? 'is-shame' : ''} ${ceremonyPhase === 'collapsing' ? 'is-collapsing' : ''}`}
+                      >
+                        <div className={`badge-shockwave-ring ${ceremonyMode === 'shame' ? 'is-shame' : ''}`} />
+                        <div className={`badge-crash-icon ${ceremonyMode === 'shame' ? 'is-shame' : ''}`}>
+                          {ceremonyList[slamIndex].emoji || (ceremonyMode === 'shame' ? '🚨' : '🏆')}
+                        </div>
+                        <div className="badge-slam-copy">
+                          <div
+                            style={{
+                              fontSize: '1.35rem',
+                              fontWeight: 900,
+                              color: ceremonyMode === 'shame' ? '#fecaca' : '#fff',
+                              marginTop: '0.55rem',
+                            }}
+                          >
+                            {ceremonyList[slamIndex].title}
+                            {ceremonyList[slamIndex].is_repeatable && ceremonyList[slamIndex].times_earned > 0
+                              ? ` ×${ceremonyList[slamIndex].times_earned}`
+                              : ''}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Filter Pills */}
+                    <div style={{ display: 'flex', justifyContent: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                      {[
+                        { id: 'all', label: `All (${badgeShowroom.length})` },
+                        { id: 'unlocked', label: `Unlocked (${badgeShowroom.filter((b) => b.unlocked).length})` },
+                        ...(pendingBadgesList.length > 0
+                          ? [{ id: 'pending', label: `Ready on Close (${pendingBadgesList.length})` }]
+                          : []),
+                        ...(shameBadgesCount > 0
+                          ? [{ id: 'shame', label: `🚨 Wall of Shame (${shameBadgesCount})` }]
+                          : []),
+                        { id: 'locked', label: `Locked (${badgeShowroom.filter((b) => !b.unlocked).length})` },
+                      ].map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setBadgeFilter(tab.id)}
+                          className={`recap-badge-filter-pill ${badgeFilter === tab.id ? 'is-active' : ''} ${tab.id === 'shame' ? 'is-shame' : ''}`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {(unlockedShameList.length > 0 || badgeFilter === 'shame') && (
+                      <div style={{ textAlign: 'center', marginTop: '-0.15rem' }}>
+                        <button
+                          type="button"
+                          onClick={() => setShowBackOnTrack(true)}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            padding: '0.3rem 0.5rem',
+                            color: 'var(--red)',
+                            fontSize: '0.78rem',
+                            fontWeight: 600,
+                            textDecoration: 'underline',
+                            textUnderlineOffset: '3px',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          What to actually do to get back on track.
+                        </button>
+                      </div>
+                    )}
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.55rem' }}>
+                      {filteredBadges.map((b) => {
+                        const isShame = Boolean(b.is_shame);
+                        const inCurrentCeremony = ceremonyMode === 'shame' ? isShame : !isShame;
+                        const ceremonyIdx = inCurrentCeremony ? ceremonyList.findIndex((u) => u.id === b.id) : -1;
+                        const isWaitingToSlam =
+                          b.unlocked &&
+                          (inCurrentCeremony
+                            ? ceremonyPhase === 'intro' ||
+                            ((ceremonyPhase === 'slam' || ceremonyPhase === 'collapsing') && ceremonyIdx > slamIndex)
+                            : ceremonyMode === 'positive' && chainShameAfter && isShame);
+                        const isJustSlammed =
+                          ceremonyPhase === 'slam' && b.unlocked && inCurrentCeremony && ceremonyIdx === slamIndex;
+                        const isLockedIntoPlace = b.unlocked && !isWaitingToSlam;
+                        const pct =
+                          !b.is_repeatable && Number(b.progress_target) > 0
+                            ? Math.min(100, Math.round((Number(b.progress_current || 0) / Number(b.progress_target)) * 100))
+                            : b.unlocked
+                              ? 100
+                              : 0;
+                        return (
+                          <div
+                            key={b.id}
+                            className={
+                              isJustSlammed
+                                ? isShame
+                                  ? 'badge-slot-just-slammed-shame'
+                                  : 'badge-slot-just-slammed'
+                                : isLockedIntoPlace
+                                  ? 'badge-slot-locked-in'
+                                  : ''
+                            }
+                            style={{
+                              background: isLockedIntoPlace
+                                ? isShame
+                                  ? 'linear-gradient(135deg, rgba(239, 68, 68, 0.22) 0%, rgba(127, 29, 29, 0.28) 100%)'
+                                  : b.is_repeatable
+                                    ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.18) 0%, rgba(236, 72, 153, 0.14) 100%)'
+                                    : 'linear-gradient(135deg, rgba(99, 102, 241, 0.16) 0%, rgba(16, 185, 129, 0.14) 100%)'
+                                : b.pending_unlock
+                                  ? isShame
+                                    ? 'rgba(239, 68, 68, 0.1)'
+                                    : 'rgba(245, 158, 11, 0.08)'
+                                  : isShame
+                                    ? 'rgba(239, 68, 68, 0.04)'
+                                    : 'var(--bg-panel)',
+                              border: isLockedIntoPlace
+                                ? isShame
+                                  ? '1px solid rgba(239, 68, 68, 0.65)'
+                                  : b.is_repeatable
+                                    ? '1px solid rgba(245, 158, 11, 0.5)'
+                                    : '1px solid rgba(16, 185, 129, 0.45)'
+                                : b.pending_unlock
+                                  ? isShame
+                                    ? '1px dashed rgba(239, 68, 68, 0.5)'
+                                    : '1px dashed rgba(245, 158, 11, 0.5)'
+                                  : isShame
+                                    ? '1px dashed rgba(239, 68, 68, 0.28)'
+                                    : '1px dashed var(--border)',
+                              borderRadius: '12px',
+                              padding: '0.7rem 0.65rem',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '0.28rem',
+                              opacity: isWaitingToSlam ? 0.25 : b.unlocked ? 1 : b.pending_unlock ? 0.9 : 0.68,
+                              transform: isWaitingToSlam ? 'scale(0.94)' : 'scale(1)',
+                              transition: 'all 0.3s cubic-bezier(0.22, 1, 0.36, 1)',
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.25rem' }}>
+                              <span style={{ fontSize: '1.35rem', filter: b.unlocked ? 'none' : 'grayscale(100%)' }}>
+                                {b.emoji || '🏆'}
+                              </span>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                                {b.is_repeatable && b.times_earned > 0 && (
+                                  <span
+                                    style={{
+                                      fontSize: '0.62rem',
+                                      fontWeight: 900,
+                                      padding: '0.1rem 0.42rem',
+                                      borderRadius: '999px',
+                                      background: isShame ? 'rgba(239, 68, 68, 0.2)' : 'rgba(245, 158, 11, 0.2)',
+                                      color: isShame ? 'var(--red)' : 'var(--amber)',
+                                      border: isShame ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid rgba(245, 158, 11, 0.45)',
+                                    }}
+                                  >
+                                    ×{b.times_earned}
+                                  </span>
+                                )}
+                                <span
+                                  className={`recap-badge-status ${b.unlocked
+                                    ? isShame
+                                      ? 'is-shame'
+                                      : 'is-unlocked'
+                                    : b.pending_unlock
+                                      ? 'is-pending'
+                                      : 'is-locked'
+                                    }`}
+                                >
+                                  {b.unlocked ? (isShame ? 'Shame 🚨' : 'Unlocked') : b.pending_unlock ? 'Pending Close ⏳' : 'Locked 🔒'}
+                                </span>
                               </div>
                             </div>
+                            {b.tier_label && (
+                              <div
+                                style={{
+                                  fontSize: '0.62rem',
+                                  fontWeight: 700,
+                                  textTransform: 'uppercase',
+                                  color: isShame ? 'var(--red)' : b.is_repeatable ? 'var(--amber)' : 'var(--primary)',
+                                  letterSpacing: '0.04em',
+                                }}
+                              >
+                                {b.tier_label}
+                              </div>
+                            )}
+                            <div
+                              className={`recap-badge-title ${isShame && b.unlocked ? 'is-shame-unlocked' : ''}`}
+                              style={{ fontWeight: 800, fontSize: '0.82rem' }}
+                            >
+                              {b.title}
+                            </div>
+                            <div
+                              className={`recap-badge-sub ${b.unlocked ? (isShame ? 'is-shame-unlocked' : 'is-unlocked') : ''
+                                }`}
+                              style={{ fontSize: '0.69rem', color: b.unlocked ? undefined : 'var(--text-muted)', lineHeight: 1.3 }}
+                            >
+                              {b.unlocked ? b.subtitle : b.criteria}
+                            </div>
+                            {!b.is_repeatable && b.progress_text && (
+                              <div style={{ marginTop: 'auto', paddingTop: '0.2rem' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.63rem', color: 'var(--text-muted)', marginBottom: '2px' }}>
+                                  <span>Progress</span>
+                                  <strong>{b.progress_text}</strong>
+                                </div>
+                                <div style={{ height: '4px', background: 'rgba(148, 163, 184, 0.25)', borderRadius: '2px', overflow: 'hidden' }}>
+                                  <div
+                                    style={{
+                                      width: `${pct}%`,
+                                      height: '100%',
+                                      background: b.unlocked ? '#10b981' : '#6366f1',
+                                    }}
+                                  />
+                                </div>
+                              </div>
+                            )}
                           </div>
                         );
                       })}
                     </div>
                   </div>
-                </div>
-              )}
+                )}
 
-              {/* SLIDE 5: Leftover to Savings Celebration */}
-              {slideIndex === 5 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem', textAlign: 'center' }}>
-                  <div>
-                    <span
+                {/* SLIDE 8: Spotify Wrapped Summary Poster */}
+                {slideIndex === 8 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', alignItems: 'center' }}>
+                    <div
                       style={{
-                        fontSize: '0.75rem',
-                        fontWeight: 700,
-                        textTransform: 'uppercase',
-                        color: 'var(--text-muted)',
-                        letterSpacing: '0.06em',
+                        width: '100%',
+                        background: persona.theme_gradient,
+                        borderRadius: '20px',
+                        padding: '1.4rem',
+                        boxShadow: '0 20px 48px rgba(0, 0, 0, 0.65)',
+                        border: '1px solid rgba(255, 255, 255, 0.25)',
+                        color: '#fff',
                       }}
                     >
-                      SAVINGS MILESTONES
-                    </span>
-                    <h2 style={{ margin: '0.2rem 0 0 0', fontSize: '1.65rem', fontWeight: 800 }}>
-                      Leftover Stashed into Savings
-                    </h2>
-                  </div>
-
-                  <div
-                    style={{
-                      background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.2) 0%, rgba(16, 185, 129, 0.2) 100%)',
-                      border: '1px solid rgba(99, 102, 241, 0.45)',
-                      borderRadius: '20px',
-                      padding: '1.75rem 1.25rem',
-                    }}
-                  >
-                    <PiggyBank size={40} color="var(--primary)" style={{ margin: '0 auto 0.5rem auto' }} />
-                    <div className="recap-highlight-title" style={{ fontSize: '2.5rem', fontWeight: 900 }}>
-                      ${fmtMoney(overview.recommended_savings_transfer ?? overview.total_leftover)}
-                    </div>
-                    <div className="recap-highlight-indigo-accent" style={{ fontSize: '0.95rem', fontWeight: 600, marginTop: '0.35rem' }}>
-                      {overview.exceeded_income_projection && Number(overview.excess_income || 0) > 0
-                        ? 'Total Savings Surplus (Leftover + Excess Income)'
-                        : 'Non-Rollover Leftover Budget Surplus'}
-                    </div>
-                    <p className="recap-highlight-sub" style={{ margin: '0.75rem auto 0 auto', maxWidth: '380px', fontSize: '0.84rem', lineHeight: 1.45 }}>
-                      {overview.exceeded_income_projection && Number(overview.excess_income || 0) > 0
-                        ? `Congratulations! You earned $${fmtMoney(overview.excess_income)} above projected income and exceeded your savings target!`
-                        : 'This surplus was instructed to transfer directly into your high-yield savings account!'}
-                    </p>
-                  </div>
-
-                  {/* Milestone Badges */}
-                  <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-                      <div style={{ fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 600 }}>
-                        {recap?.milestones?.length > 0
-                          ? `BADGES UNLOCKED THIS MONTH (${recap.milestones.length}/${badgeShowroom.length || 50})`
-                          : pendingBadgesList.length > 0
-                          ? `READY TO UNLOCK ON MONTH CLOSE (${pendingBadgesList.length} PREVIEW)`
-                          : `BADGES UNLOCKED THIS MONTH (0/${badgeShowroom.length || 50})`}
-                      </div>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem' }}
-                        onClick={() => setSlideIndex(7)}
-                      >
-                        Open Badge Showroom →
-                      </button>
-                    </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '0.5rem' }}>
-                      {(recap?.milestones?.length > 0 ? recap.milestones : pendingBadgesList).map((m) => (
-                        <div
-                          key={m.id}
-                          style={{
-                            background: m.unlocked ? 'var(--bg-panel)' : 'rgba(245, 158, 11, 0.08)',
-                            border: m.unlocked ? '1px solid var(--border)' : '1px dashed rgba(245, 158, 11, 0.45)',
-                            borderRadius: '10px',
-                            padding: '0.65rem',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: 'center',
-                            gap: '0.2rem',
-                          }}
-                        >
-                          <span style={{ fontSize: '1.2rem' }}>{m.emoji || '🏆'}</span>
-                          <span style={{ fontWeight: 700, fontSize: '0.78rem' }}>{m.title}</span>
-                          {!m.unlocked && (
-                            <span style={{ fontSize: '0.62rem', fontWeight: 800, color: 'var(--amber)', textTransform: 'uppercase' }}>
-                              ⏳ Unlocks on Close
-                            </span>
-                          )}
-                          <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{m.subtitle}</span>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                        <div>
+                          <div style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.85, fontWeight: 700 }}>
+                            GIBSONFAMILY HUB WRAPPED
+                          </div>
+                          <div style={{ fontSize: '1.6rem', fontWeight: 900, letterSpacing: '-0.02em', marginTop: '0.15rem' }}>
+                            {recap?.month_label} Recap
+                          </div>
                         </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* SLIDE 6: Month Fun Facts, Pace, Category Swings & Household Activity */}
-              {slideIndex === 6 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
-                  <div style={{ textAlign: 'center' }}>
-                    <span
-                      style={{
-                        fontSize: '0.75rem',
-                        fontWeight: 700,
-                        textTransform: 'uppercase',
-                        color: 'var(--text-muted)',
-                        letterSpacing: '0.06em',
-                      }}
-                    >
-                      DEEP DIVE & RHYTHM
-                    </span>
-                    <h2 style={{ margin: '0.2rem 0 0 0', fontSize: '1.55rem', fontWeight: 800 }}>
-                      Month Fun Facts
-                    </h2>
-                  </div>
-
-                  {/* Spending Timing & No-Spend Streak Grid */}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem' }}>
-                    <div style={{ background: 'var(--bg-panel)', border: '1px solid var(--border)', borderRadius: '12px', padding: '0.8rem' }}>
-                      <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
-                        Favorite Shopping Day
-                      </div>
-                      <div style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--amber)', marginTop: '0.2rem' }}>
-                        {funFacts.favorite_day_of_week?.day_name || 'Saturday'}
-                      </div>
-                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
-                        ${fmtMoney(funFacts.favorite_day_of_week?.spent)} across {funFacts.favorite_day_of_week?.tx_count || 0} purchases
-                      </div>
-                    </div>
-
-                    <div style={{ background: 'var(--bg-panel)', border: '1px solid var(--border)', borderRadius: '12px', padding: '0.8rem' }}>
-                      <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
-                        No-Spend Freeze
-                      </div>
-                      <div style={{ fontSize: '1.15rem', fontWeight: 800, color: '#06b6d4', marginTop: '0.2rem' }}>
-                        {funFacts.no_spend_days_count || 0} $0 Days
-                      </div>
-                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
-                        Longest streak: <strong>{funFacts.longest_no_spend_streak || 0} days</strong> in a row
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Weekday vs Weekend & First-Half vs Second-Half */}
-                  <div style={{ background: 'var(--bg-panel)', border: '1px solid var(--border)', borderRadius: '12px', padding: '0.85rem' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', fontWeight: 700, marginBottom: '0.35rem' }}>
-                      <span>Weekdays: ${fmtMoney(funFacts.weekday_spent)} ({funFacts.weekday_tx_count || 0})</span>
-                      <span style={{ color: '#a855f7' }}>Weekends: ${fmtMoney(funFacts.weekend_spent)} ({funFacts.weekend_tx_count || 0})</span>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.74rem', color: 'var(--text-muted)' }}>
-                      <span>1st Half (Days 1–15): {funFacts.first_half_pct ?? 50}%</span>
-                      <span>2nd Half (Days 16+): {funFacts.second_half_pct ?? 50}%</span>
-                    </div>
-                    <div style={{ fontSize: '0.74rem', color: 'var(--primary)', fontWeight: 600, marginTop: '0.25rem' }}>
-                      Pacing Verdict: {funFacts.pacing_label || 'Evenly Paced Month'}
-                    </div>
-                  </div>
-
-                  {/* Biggest Category Swings (MoM) & Essentials vs Discretionary */}
-                  <div style={{ background: 'var(--bg-panel)', border: '1px solid var(--border)', borderRadius: '12px', padding: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                    <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
-                      Category Swings & Breakdown
-                    </div>
-                    {funFacts.biggest_category_drop && (
-                      <div style={{ fontSize: '0.78rem', color: '#10b981', fontWeight: 600 }}>
-                        ↓ Biggest Drop: <strong>{funFacts.biggest_category_drop.category}</strong> ({fmtSignedMoney(funFacts.biggest_category_drop.delta)} vs last month)
-                      </div>
-                    )}
-                    {funFacts.biggest_category_jump && (
-                      <div style={{ fontSize: '0.78rem', color: '#f43f5e', fontWeight: 600 }}>
-                        ↑ Biggest Jump: <strong>{funFacts.biggest_category_jump.category}</strong> ({fmtSignedMoney(funFacts.biggest_category_jump.delta)} vs last month)
-                      </div>
-                    )}
-                    <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.35rem' }}>
-                      <span>Essentials/Bills: <strong>${fmtMoney(funFacts.essential_spent)}</strong></span>
-                      <span>Discretionary: <strong>${fmtMoney(funFacts.discretionary_spent)}</strong></span>
-                    </div>
-                    <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.35rem' }}>
-                      <span>Refunds Credited: <strong style={{ color: '#10b981' }}>${fmtMoney(funFacts.returns_total)}</strong> ({funFacts.returns_count || 0})</span>
-                      <span>Receipts Split: <strong>{funFacts.split_tx_count || 0}</strong></span>
-                    </div>
-                  </div>
-
-                  {/* Savings, Goals & Couples Household Activity */}
-                  <div style={{ background: 'var(--bg-panel)', border: '1px solid var(--border)', borderRadius: '12px', padding: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                    <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
-                      Vault, Goals & Household Life
-                    </div>
-                    <div style={{ fontSize: '0.78rem', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.35rem' }}>
-                      <span>Savings & Brokerage Vault: <strong style={{ color: '#10b981' }}>${fmtMoney(funFacts.total_savings_brokerage_balance)}</strong></span>
-                      <span>Transfers In: <strong>+${fmtMoney(funFacts.savings_transfers_month)}</strong></span>
-                    </div>
-                    {funFacts.future_purchases?.active_count > 0 && (
-                      <div style={{ fontSize: '0.76rem', color: '#06b6d4' }}>
-                        Big Purchases Roadmap ({funFacts.future_purchases.active_count}): <strong>${fmtMoney(funFacts.future_purchases.total_saved)}</strong> / ${fmtMoney(funFacts.future_purchases.total_target)} ({funFacts.future_purchases.progress_pct}%)
-                      </div>
-                    )}
-                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.4rem', marginTop: '0.15rem' }}>
-                      <span>✅ Tasks Done: <strong>{funFacts.household_activity?.recurring_tasks_completed || 0}</strong></span>
-                      <span>🛒 Groceries: <strong>{funFacts.household_activity?.groceries_checked || 0}</strong></span>
-                      <span>🎁 Gifts Revealed: <strong>{funFacts.gifts_revealed?.count || 0}</strong></span>
-                      <span>💎 Splendor Games: <strong>{funFacts.household_activity?.splendor_games_completed || 0}</strong></span>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* SLIDE 7: Household Badge Showroom & Gamified Badge Slam Ceremony */}
-              {slideIndex === 7 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-                  <div style={{ textAlign: 'center' }}>
-                    <span
-                      style={{
-                        fontSize: '0.75rem',
-                        fontWeight: 700,
-                        textTransform: 'uppercase',
-                        color: 'var(--amber)',
-                        letterSpacing: '0.06em',
-                      }}
-                    >
-                      🎆 TROPHY CASE ({unlockedBadgesList.length} OF {badgeShowroom.length || 50} UNLOCKED)
-                    </span>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.6rem', marginTop: '0.2rem', flexWrap: 'wrap' }}>
-                      <h2 style={{ margin: 0, fontSize: '1.55rem', fontWeight: 800 }}>
-                        Badge Showroom
-                      </h2>
-                      {unlockedBadgesList.length > 0 && ceremonyPhase === 'done' && (
-                        <button
-                          type="button"
-                          className="btn-icon-subtle"
+                        <span
                           style={{
-                            width: '30px',
-                            height: '30px',
-                            borderRadius: '50%',
-                            border: '1px solid rgba(251, 191, 36, 0.45)',
-                            color: 'var(--amber)',
-                            background: 'rgba(251, 191, 36, 0.1)',
-                          }}
-                          title="Replay Unlock Ceremony"
-                          aria-label="Replay Unlock Ceremony"
-                          onClick={() => {
-                            setBadgeFilter('all');
-                            if (unlockedPositiveList.length > 0) {
-                              startCeremony('positive', unlockedShameList.length > 0);
-                            } else if (unlockedShameList.length > 0) {
-                              startCeremony('shame', false);
-                            }
+                            background: 'rgba(0, 0, 0, 0.35)',
+                            padding: '0.25rem 0.65rem',
+                            borderRadius: '999px',
+                            fontSize: '0.74rem',
+                            fontWeight: 700,
                           }}
                         >
-                          <RotateCcw size={14} />
-                        </button>
+                          {recap?.is_closed ? '✓ Closed' : 'Preview'}
+                        </span>
+                      </div>
+
+                      <div style={{ margin: '1rem 0 0.85rem 0' }}>
+                        <div style={{ fontSize: '0.75rem', opacity: 0.85 }}>HOUSEHOLD ARCHETYPE</div>
+                        <div style={{ fontSize: '1.35rem', fontWeight: 800 }}>{persona.title}</div>
+                      </div>
+
+                      {/* 6 Key Highlights Grid */}
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.65rem', margin: '0.85rem 0' }}>
+                        <div style={{ background: 'rgba(0, 0, 0, 0.3)', padding: '0.6rem', borderRadius: '8px' }}>
+                          <div style={{ fontSize: '0.66rem', opacity: 0.75 }}>INCOME</div>
+                          <div style={{ fontSize: '0.98rem', fontWeight: 800 }}>${fmtMoney(overview.total_income)}</div>
+                        </div>
+                        <div style={{ background: 'rgba(0, 0, 0, 0.3)', padding: '0.6rem', borderRadius: '8px' }}>
+                          <div style={{ fontSize: '0.66rem', opacity: 0.75 }}>SPENT</div>
+                          <div style={{ fontSize: '0.98rem', fontWeight: 800 }}>${fmtMoney(overview.total_spent)}</div>
+                        </div>
+                        <div style={{ background: 'rgba(0, 0, 0, 0.3)', padding: '0.6rem', borderRadius: '8px' }}>
+                          <div style={{ fontSize: '0.64rem', opacity: 0.8 }}>ALLOCATED SAVINGS</div>
+                          <div style={{ fontSize: '0.98rem', fontWeight: 800 }}>${fmtMoney(overview.allocated_to_savings)}</div>
+                        </div>
+                        <div style={{ background: 'rgba(0, 0, 0, 0.3)', padding: '0.6rem', borderRadius: '8px' }}>
+                          <div style={{ fontSize: '0.66rem', opacity: 0.75 }}>SAVINGS RATE</div>
+                          <div style={{ fontSize: '0.98rem', fontWeight: 800 }}>{overview.savings_rate_pct ?? 0}%</div>
+                        </div>
+                        <div style={{ background: 'rgba(0, 0, 0, 0.3)', padding: '0.6rem', borderRadius: '8px' }}>
+                          <div style={{ fontSize: '0.64rem', opacity: 0.85, display: 'flex', alignItems: 'center', gap: '0.2rem' }}>
+                            <span>BUFFER MONEY</span>
+                            <InfoTip text={bufferTooltip} size={11} align="right" />
+                          </div>
+                          <div style={{ fontSize: '0.98rem', fontWeight: 800 }}>${fmtMoney(overview.buffer_money)}</div>
+                          <div style={{ fontSize: '0.58rem', opacity: 0.72 }}>Not in savings</div>
+                        </div>
+                        <div style={{ background: 'rgba(0, 0, 0, 0.3)', padding: '0.6rem', borderRadius: '8px' }}>
+                          <div style={{ fontSize: '0.66rem', opacity: 0.75 }}>TOP SPOT</div>
+                          <div style={{ fontSize: '0.85rem', fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {recap?.top_merchant?.name || 'Local'}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Trends */}
+                      {trends.mom_spend_trend && (
+                        <div style={{ fontSize: '0.8rem', fontWeight: 600, background: 'rgba(0,0,0,0.25)', padding: '0.4rem 0.75rem', borderRadius: '6px', textAlign: 'center' }}>
+                          {trends.mom_spend_trend}
+                        </div>
                       )}
                     </div>
-                  </div>
 
-                  {/* Pre-Badge Searchlight Intro (only if > 1 badge unlocked in active ceremony) */}
-                  {ceremonyPhase === 'intro' && (
-                    <div className={`badge-slam-stage badge-ceremony-intro ${ceremonyMode === 'shame' ? 'is-shame' : ''}`}>
-                      <div className={`searchlight-beam searchlight-left ${ceremonyMode === 'shame' ? 'is-shame' : ''}`} />
-                      <div className={`searchlight-beam searchlight-right ${ceremonyMode === 'shame' ? 'is-shame' : ''}`} />
-                      <div className={`ceremony-intro-text ${ceremonyMode === 'shame' ? 'is-shame' : ''}`}>
-                        {ceremonyMode === 'shame'
-                          ? `🚨 ${unlockedShameList.length} Wall of Shame badges triggered!`
-                          : `${unlockedPositiveList.length} badges earned this month!`}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Gamified Badge Crashing Down & Locking-In Stage */}
-                  {(ceremonyPhase === 'slam' || ceremonyPhase === 'collapsing') && ceremonyList[slamIndex] && (
-                    <div
-                      key={`slam-stage-${ceremonyMode}-${ceremonyList[slamIndex].id}-${slamIndex}`}
-                      className={`badge-slam-stage ${ceremonyMode === 'shame' ? 'is-shame' : ''} ${ceremonyPhase === 'collapsing' ? 'is-collapsing' : ''}`}
-                    >
-                      <div className={`badge-shockwave-ring ${ceremonyMode === 'shame' ? 'is-shame' : ''}`} />
-                      <div className={`badge-crash-icon ${ceremonyMode === 'shame' ? 'is-shame' : ''}`}>
-                        {ceremonyList[slamIndex].emoji || (ceremonyMode === 'shame' ? '🚨' : '🏆')}
-                      </div>
-                      <div className="badge-slam-copy">
-                        <div
-                          style={{
-                            fontSize: '1.35rem',
-                            fontWeight: 900,
-                            color: ceremonyMode === 'shame' ? '#fecaca' : '#fff',
-                            marginTop: '0.55rem',
-                          }}
-                        >
-                          {ceremonyList[slamIndex].title}
-                          {ceremonyList[slamIndex].is_repeatable && ceremonyList[slamIndex].times_earned > 0
-                            ? ` ×${ceremonyList[slamIndex].times_earned}`
-                            : ''}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Filter Pills */}
-                  <div style={{ display: 'flex', justifyContent: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                    {[
-                      { id: 'all', label: `All (${badgeShowroom.length})` },
-                      { id: 'unlocked', label: `Unlocked (${badgeShowroom.filter((b) => b.unlocked).length})` },
-                      ...(pendingBadgesList.length > 0
-                        ? [{ id: 'pending', label: `Ready on Close (${pendingBadgesList.length})` }]
-                        : []),
-                      ...(shameBadgesCount > 0
-                        ? [{ id: 'shame', label: `🚨 Wall of Shame (${shameBadgesCount})` }]
-                        : []),
-                      { id: 'locked', label: `Locked (${badgeShowroom.filter((b) => !b.unlocked).length})` },
-                    ].map((tab) => (
+                    <div style={{ display: 'flex', gap: '0.6rem', width: '100%', justifyContent: 'center' }}>
                       <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => setBadgeFilter(tab.id)}
-                        className={`recap-badge-filter-pill ${badgeFilter === tab.id ? 'is-active' : ''} ${tab.id === 'shame' ? 'is-shame' : ''}`}
+                        className="btn btn-secondary"
+                        onClick={() => setSlideIndex(0)}
+                        style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}
                       >
-                        {tab.label}
+                        <RotateCcw size={15} />
+                        Replay Recap
                       </button>
-                    ))}
-                  </div>
-
-                  {(unlockedShameList.length > 0 || badgeFilter === 'shame') && (
-                    <div style={{ textAlign: 'center', marginTop: '-0.15rem' }}>
-                      <button
-                        type="button"
-                        onClick={() => setShowBackOnTrack(true)}
-                        style={{
-                          background: 'none',
-                          border: 'none',
-                          padding: '0.3rem 0.5rem',
-                          color: 'var(--red)',
-                          fontSize: '0.78rem',
-                          fontWeight: 600,
-                          textDecoration: 'underline',
-                          textUnderlineOffset: '3px',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        What to actually do to get back on track.
+                      <button className="btn btn-primary" onClick={onClose}>
+                        Done
                       </button>
                     </div>
-                  )}
-
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.55rem' }}>
-                    {filteredBadges.map((b) => {
-                      const isShame = Boolean(b.is_shame);
-                      const inCurrentCeremony = ceremonyMode === 'shame' ? isShame : !isShame;
-                      const ceremonyIdx = inCurrentCeremony ? ceremonyList.findIndex((u) => u.id === b.id) : -1;
-                      const isWaitingToSlam =
-                        b.unlocked &&
-                        (inCurrentCeremony
-                          ? ceremonyPhase === 'intro' ||
-                            ((ceremonyPhase === 'slam' || ceremonyPhase === 'collapsing') && ceremonyIdx > slamIndex)
-                          : ceremonyMode === 'positive' && chainShameAfter && isShame);
-                      const isJustSlammed =
-                        ceremonyPhase === 'slam' && b.unlocked && inCurrentCeremony && ceremonyIdx === slamIndex;
-                      const isLockedIntoPlace = b.unlocked && !isWaitingToSlam;
-                      const pct =
-                        !b.is_repeatable && Number(b.progress_target) > 0
-                          ? Math.min(100, Math.round((Number(b.progress_current || 0) / Number(b.progress_target)) * 100))
-                          : b.unlocked
-                          ? 100
-                          : 0;
-                      return (
-                        <div
-                          key={b.id}
-                          className={
-                            isJustSlammed
-                              ? isShame
-                                ? 'badge-slot-just-slammed-shame'
-                                : 'badge-slot-just-slammed'
-                              : isLockedIntoPlace
-                              ? 'badge-slot-locked-in'
-                              : ''
-                          }
-                          style={{
-                            background: isLockedIntoPlace
-                              ? isShame
-                                ? 'linear-gradient(135deg, rgba(239, 68, 68, 0.22) 0%, rgba(127, 29, 29, 0.28) 100%)'
-                                : b.is_repeatable
-                                ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.18) 0%, rgba(236, 72, 153, 0.14) 100%)'
-                                : 'linear-gradient(135deg, rgba(99, 102, 241, 0.16) 0%, rgba(16, 185, 129, 0.14) 100%)'
-                              : b.pending_unlock
-                              ? isShame
-                                ? 'rgba(239, 68, 68, 0.1)'
-                                : 'rgba(245, 158, 11, 0.08)'
-                              : isShame
-                              ? 'rgba(239, 68, 68, 0.04)'
-                              : 'var(--bg-panel)',
-                            border: isLockedIntoPlace
-                              ? isShame
-                                ? '1px solid rgba(239, 68, 68, 0.65)'
-                                : b.is_repeatable
-                                ? '1px solid rgba(245, 158, 11, 0.5)'
-                                : '1px solid rgba(16, 185, 129, 0.45)'
-                              : b.pending_unlock
-                              ? isShame
-                                ? '1px dashed rgba(239, 68, 68, 0.5)'
-                                : '1px dashed rgba(245, 158, 11, 0.5)'
-                              : isShame
-                              ? '1px dashed rgba(239, 68, 68, 0.28)'
-                              : '1px dashed var(--border)',
-                            borderRadius: '12px',
-                            padding: '0.7rem 0.65rem',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: '0.28rem',
-                            opacity: isWaitingToSlam ? 0.25 : b.unlocked ? 1 : b.pending_unlock ? 0.9 : 0.68,
-                            transform: isWaitingToSlam ? 'scale(0.94)' : 'scale(1)',
-                            transition: 'all 0.3s cubic-bezier(0.22, 1, 0.36, 1)',
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.25rem' }}>
-                            <span style={{ fontSize: '1.35rem', filter: b.unlocked ? 'none' : 'grayscale(100%)' }}>
-                              {b.emoji || '🏆'}
-                            </span>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                              {b.is_repeatable && b.times_earned > 0 && (
-                                <span
-                                  style={{
-                                    fontSize: '0.62rem',
-                                    fontWeight: 900,
-                                    padding: '0.1rem 0.42rem',
-                                    borderRadius: '999px',
-                                    background: isShame ? 'rgba(239, 68, 68, 0.2)' : 'rgba(245, 158, 11, 0.2)',
-                                    color: isShame ? 'var(--red)' : 'var(--amber)',
-                                    border: isShame ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid rgba(245, 158, 11, 0.45)',
-                                  }}
-                                >
-                                  ×{b.times_earned}
-                                </span>
-                              )}
-                              <span
-                                className={`recap-badge-status ${
-                                  b.unlocked
-                                    ? isShame
-                                      ? 'is-shame'
-                                      : 'is-unlocked'
-                                    : b.pending_unlock
-                                    ? 'is-pending'
-                                    : 'is-locked'
-                                }`}
-                              >
-                                {b.unlocked ? (isShame ? 'Shame 🚨' : 'Unlocked') : b.pending_unlock ? 'Pending Close ⏳' : 'Locked 🔒'}
-                              </span>
-                            </div>
-                          </div>
-                          {b.tier_label && (
-                            <div
-                              style={{
-                                fontSize: '0.62rem',
-                                fontWeight: 700,
-                                textTransform: 'uppercase',
-                                color: isShame ? 'var(--red)' : b.is_repeatable ? 'var(--amber)' : 'var(--primary)',
-                                letterSpacing: '0.04em',
-                              }}
-                            >
-                              {b.tier_label}
-                            </div>
-                          )}
-                          <div
-                            className={`recap-badge-title ${isShame && b.unlocked ? 'is-shame-unlocked' : ''}`}
-                            style={{ fontWeight: 800, fontSize: '0.82rem' }}
-                          >
-                            {b.title}
-                          </div>
-                          <div
-                            className={`recap-badge-sub ${
-                              b.unlocked ? (isShame ? 'is-shame-unlocked' : 'is-unlocked') : ''
-                            }`}
-                            style={{ fontSize: '0.69rem', color: b.unlocked ? undefined : 'var(--text-muted)', lineHeight: 1.3 }}
-                          >
-                            {b.unlocked ? b.subtitle : b.criteria}
-                          </div>
-                          {!b.is_repeatable && b.progress_text && (
-                            <div style={{ marginTop: 'auto', paddingTop: '0.2rem' }}>
-                              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.63rem', color: 'var(--text-muted)', marginBottom: '2px' }}>
-                                <span>Progress</span>
-                                <strong>{b.progress_text}</strong>
-                              </div>
-                              <div style={{ height: '4px', background: 'rgba(148, 163, 184, 0.25)', borderRadius: '2px', overflow: 'hidden' }}>
-                                <div
-                                  style={{
-                                    width: `${pct}%`,
-                                    height: '100%',
-                                    background: b.unlocked ? '#10b981' : '#6366f1',
-                                  }}
-                                />
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
                   </div>
-                </div>
-              )}
-
-              {/* SLIDE 8: Spotify Wrapped Summary Poster */}
-              {slideIndex === 8 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', alignItems: 'center' }}>
-                  <div
-                    style={{
-                      width: '100%',
-                      background: persona.theme_gradient,
-                      borderRadius: '20px',
-                      padding: '1.4rem',
-                      boxShadow: '0 20px 48px rgba(0, 0, 0, 0.65)',
-                      border: '1px solid rgba(255, 255, 255, 0.25)',
-                      color: '#fff',
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                      <div>
-                        <div style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.85, fontWeight: 700 }}>
-                          GIBSONFAMILY HUB WRAPPED
-                        </div>
-                        <div style={{ fontSize: '1.6rem', fontWeight: 900, letterSpacing: '-0.02em', marginTop: '0.15rem' }}>
-                          {recap?.month_label} Recap
-                        </div>
-                      </div>
-                      <span
-                        style={{
-                          background: 'rgba(0, 0, 0, 0.35)',
-                          padding: '0.25rem 0.65rem',
-                          borderRadius: '999px',
-                          fontSize: '0.74rem',
-                          fontWeight: 700,
-                        }}
-                      >
-                        ✓ Closed
-                      </span>
-                    </div>
-
-                    <div style={{ margin: '1rem 0 0.85rem 0' }}>
-                      <div style={{ fontSize: '0.75rem', opacity: 0.85 }}>HOUSEHOLD ARCHETYPE</div>
-                      <div style={{ fontSize: '1.35rem', fontWeight: 800 }}>{persona.title}</div>
-                    </div>
-
-                    {/* 6 Key Highlights Grid */}
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.65rem', margin: '0.85rem 0' }}>
-                      <div style={{ background: 'rgba(0, 0, 0, 0.3)', padding: '0.6rem', borderRadius: '8px' }}>
-                        <div style={{ fontSize: '0.66rem', opacity: 0.75 }}>INCOME</div>
-                        <div style={{ fontSize: '0.98rem', fontWeight: 800 }}>${fmtMoney(overview.total_income)}</div>
-                      </div>
-                      <div style={{ background: 'rgba(0, 0, 0, 0.3)', padding: '0.6rem', borderRadius: '8px' }}>
-                        <div style={{ fontSize: '0.66rem', opacity: 0.75 }}>SPENT</div>
-                        <div style={{ fontSize: '0.98rem', fontWeight: 800 }}>${fmtMoney(overview.total_spent)}</div>
-                      </div>
-                      <div style={{ background: 'rgba(0, 0, 0, 0.3)', padding: '0.6rem', borderRadius: '8px' }}>
-                        <div style={{ fontSize: '0.66rem', opacity: 0.75 }}>SAVED</div>
-                        <div style={{ fontSize: '0.98rem', fontWeight: 800 }}>{fmtSignedMoney(overview.net_cashflow)}</div>
-                      </div>
-                      <div style={{ background: 'rgba(0, 0, 0, 0.3)', padding: '0.6rem', borderRadius: '8px' }}>
-                        <div style={{ fontSize: '0.66rem', opacity: 0.75 }}>SAVINGS RATE</div>
-                        <div style={{ fontSize: '0.98rem', fontWeight: 800 }}>{overview.savings_rate_pct}%</div>
-                      </div>
-                      <div style={{ background: 'rgba(0, 0, 0, 0.3)', padding: '0.6rem', borderRadius: '8px' }}>
-                        <div style={{ fontSize: '0.66rem', opacity: 0.75 }}>LEFTOVER</div>
-                        <div style={{ fontSize: '0.98rem', fontWeight: 800 }}>${fmtMoney(overview.total_leftover)}</div>
-                      </div>
-                      <div style={{ background: 'rgba(0, 0, 0, 0.3)', padding: '0.6rem', borderRadius: '8px' }}>
-                        <div style={{ fontSize: '0.66rem', opacity: 0.75 }}>TOP SPOT</div>
-                        <div style={{ fontSize: '0.85rem', fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {recap?.top_merchant?.name || 'Local'}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Trends */}
-                    {trends.mom_spend_trend && (
-                      <div style={{ fontSize: '0.8rem', fontWeight: 600, background: 'rgba(0,0,0,0.25)', padding: '0.4rem 0.75rem', borderRadius: '6px', textAlign: 'center' }}>
-                        {trends.mom_spend_trend}
-                      </div>
-                    )}
-                  </div>
-
-                  <div style={{ display: 'flex', gap: '0.6rem', width: '100%', justifyContent: 'center' }}>
-                    <button
-                      className="btn btn-secondary"
-                      onClick={() => setSlideIndex(0)}
-                      style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}
-                    >
-                      <RotateCcw size={15} />
-                      Replay Recap
-                    </button>
-                    <button className="btn btn-primary" onClick={onClose}>
-                      Done
-                    </button>
-                  </div>
-                </div>
-              )}
-            </>
-          )}
+                )}
+              </>
+            )}
           </div>
         </div>
 
@@ -2187,7 +2267,7 @@ export function BadgeShowroomModal({ isOpen, onClose, selectedMonth }) {
     setLoading(true);
     apiFetch(`/api/finance/month-recap?month=${selectedMonth}`)
       .then((res) => setRecap(res))
-      .catch(() => {})
+      .catch(() => { })
       .finally(() => setLoading(false));
   }, [isOpen, selectedMonth]);
 
@@ -2246,10 +2326,10 @@ export function BadgeShowroomModal({ isOpen, onClose, selectedMonth }) {
                   style={
                     t.id === 'shame'
                       ? {
-                          borderColor: 'rgba(239, 68, 68, 0.55)',
-                          background: filter === 'shame' ? 'rgba(239, 68, 68, 0.25)' : 'rgba(239, 68, 68, 0.1)',
-                          color: 'var(--red)',
-                        }
+                        borderColor: 'rgba(239, 68, 68, 0.55)',
+                        background: filter === 'shame' ? 'rgba(239, 68, 68, 0.25)' : 'rgba(239, 68, 68, 0.1)',
+                        color: 'var(--red)',
+                      }
                       : undefined
                   }
                   onClick={() => setFilter(t.id)}
@@ -2307,8 +2387,8 @@ export function BadgeShowroomModal({ isOpen, onClose, selectedMonth }) {
                   !b.is_repeatable && Number(b.progress_target) > 0
                     ? Math.min(100, Math.round((Number(b.progress_current || 0) / Number(b.progress_target)) * 100))
                     : b.unlocked
-                    ? 100
-                    : 0;
+                      ? 100
+                      : 0;
                 return (
                   <div
                     key={b.id}
@@ -2317,20 +2397,20 @@ export function BadgeShowroomModal({ isOpen, onClose, selectedMonth }) {
                         ? isShame
                           ? 'linear-gradient(135deg, rgba(239, 68, 68, 0.2) 0%, rgba(127, 29, 29, 0.22) 100%)'
                           : b.is_repeatable
-                          ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.16) 0%, rgba(236, 72, 153, 0.12) 100%)'
-                          : 'linear-gradient(135deg, rgba(99, 102, 241, 0.15) 0%, rgba(16, 185, 129, 0.12) 100%)'
+                            ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.16) 0%, rgba(236, 72, 153, 0.12) 100%)'
+                            : 'linear-gradient(135deg, rgba(99, 102, 241, 0.15) 0%, rgba(16, 185, 129, 0.12) 100%)'
                         : isShame
-                        ? 'rgba(239, 68, 68, 0.04)'
-                        : 'var(--bg-panel)',
+                          ? 'rgba(239, 68, 68, 0.04)'
+                          : 'var(--bg-panel)',
                       border: b.unlocked
                         ? isShame
                           ? '1px solid rgba(239, 68, 68, 0.6)'
                           : b.is_repeatable
-                          ? '1px solid rgba(245, 158, 11, 0.5)'
-                          : '1px solid rgba(16, 185, 129, 0.45)'
+                            ? '1px solid rgba(245, 158, 11, 0.5)'
+                            : '1px solid rgba(16, 185, 129, 0.45)'
                         : isShame
-                        ? '1px dashed rgba(239, 68, 68, 0.35)'
-                        : '1px dashed var(--border)',
+                          ? '1px dashed rgba(239, 68, 68, 0.35)'
+                          : '1px dashed var(--border)',
                       borderRadius: '12px',
                       padding: '0.8rem',
                       display: 'flex',

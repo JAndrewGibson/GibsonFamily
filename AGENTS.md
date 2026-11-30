@@ -198,28 +198,30 @@ GibsonFamily/
 - **Mobile Push Notifications (`push_subscriptions` table & `/sw.js`)**:
   - Mobile browsers require `ServiceWorkerRegistration.showNotification()` rather than `new window.Notification()`. `frontend/public/sw.js` and `showMobileNativeNotification()` in `frontend/src/api.js` handle native mobile notification delivery, while `MobilePushPromptBanner` in `NotificationCenter.jsx` prompts users to enable and test push notifications (`GET /api/notifications/push-status`, `POST /api/notifications/push-subscribe`, `POST /api/notifications/push-test`).
 
-### 3.5 Month Closing, Leftover Savings Transfer & Algorithmic Month Recap ({Month - 'XX} Recap)
+### 3.5 Month Closing, Allocated Savings vs. Buffer Money & Algorithmic Month Recap ({Month - 'XX} Recap)
 - **Month Closing Eligibility & 3-Day Notification Trigger (`get_month_close_eligibility`, `check_and_create_month_close_notifications`)**:
   - The notification to close a month (`budget_month`, e.g. `2026-11`) surfaces **exactly 3 days before the 1st of the new month**. For November 2026, eligibility begins on **November 28th, 2026** (`date(y, m+1, 1) - timedelta(days=3)`).
   - Automatically verified during `GET /api/finance/summary` and `GET /api/notifications`. When eligible and unclosed, sends an in-app notification to both partners: *"Time to Close {Month}! 3 days left until the new month. Close {Month} to review your spending recap and transfer leftover savings."*
-- **Month-End Closing Tasks & Strict Leftover Savings Equilibrium (`closed_months` table, `_compute_month_leftover_data`)**:
-  - `closed_months(budget_month, closed_at, closed_by_partner_id, leftover_amount, transferred_to_savings, savings_account_id, tasks_completed, recap_data, notes)` tracks the closure state.
-  - **Leftover vs. Rollover Law**: Unspent budget from categories with `allow_rollover = 0` (e.g. Groceries, Dining, Utilities) generates **Leftover Surplus** (`leftover_amount`) that the user is instructed to transfer to savings. In contrast, categories with `allow_rollover = 1` (such as dedicated `"{user}'s Spending Money"`) are **strictly excluded** from leftover savings transfers because their balances roll forward into next month's spending allowance.
+- **Month-End Closing Tasks, Recommended Transfer Prompts & Allocated Savings vs. Buffer Money (`closed_months` table, `_compute_month_leftover_data`)**:
+  - `closed_months(budget_month, closed_at, closed_by_partner_id, leftover_amount, allocated_savings_amount, buffer_amount, transferred_to_savings, savings_account_id, tasks_completed, recap_data, notes)` tracks closure state.
+  - **Leftover vs. Rollover Law (Transfer Prompt)**: Unspent budget from categories with `allow_rollover = 0` (plus any excess income above projected) generates the recommended savings transfer prompt (`recommended_savings_transfer` / `leftover_amount`), whereas `allow_rollover = 1` categories carry forward automatically.
+  - **Allocated Savings vs. Buffer Money Law**:
+    - **Allocated to Savings (`allocated_to_savings`, `allocated_savings_rate_pct`)**: Only amounts explicitly categorized under a **"Savings"** category (`category_type == "savings"`) count on the month, Month Recap, and Savings Rate badges (`saver_rate_*`, `record_highest_savings`, `record_highest_savings_rate`) as actually allocated to savings. Allocations into `"Savings"` are excluded from `total_monthly_spent` / `total_gross_spent` so saving money never inflates expenses.
+    - **Buffer Money (`buffer_money`)**: Any remaining positive monthly cash flow (`max(0.0, net_cashflow - allocated_to_savings)`) kept as a checking cushion is reported separately as **Buffer Money** with an explanatory `InfoTip` tooltip clarifying that it is unallocated surplus and **not** counted as savings.
+    - **Buffer Swept to Savings & "Change under the cushions" Reward (`buffer_swept_to_savings`, `cushion_change_*`)**: When `allocated_to_savings > net_cashflow` (`buffer_swept_to_savings = max(0.0, allocated_to_savings - max(0.0, net_cashflow))`), it indicates checking Buffer Money was swept into Savings, unlocking the 5-tier **"Change under the cushions"** reward family (`Bronze` Any+, `Silver` \$100+, `Gold` \$500+, `Diamond` \$1,000+, `Master` \$2,500+).
   - **Month-End Task Checklist**:
     1. Resolve pending transactions.
     2. Review uncategorized/untracked transactions.
     3. Take month-end savings & brokerage balance snapshots.
-    4. Transfer unspent non-rollover leftover into a designated savings/brokerage account (`POST /api/finance/month-close/transfer-savings`).
+    4. Optional: transfer unspent non-rollover leftover into a designated savings/brokerage account (`POST /api/finance/month-close/transfer-savings`).
     5. Finalize month closing (`POST /api/finance/close-month`). Can be reopened if needed (`POST /api/finance/reopen-month`).
 - **Algorithmic Month Recap Engine (`_build_algorithmic_month_recap`, `MonthRecapModal.jsx`)**:
   - **Strict Constraint**: Uses **zero generative AI**; purely deterministic algorithms compute an engaging, Spotify-Wrapped-style story experience:
-    - **Household Persona Archetype**: Computes spending profile dynamically (e.g., `The Super Savers 🚀`, `The Budget Champions 🏆`, `The Foodie Household 🍕`, `The Comeback Ninjas 🥷`, `The Steady Builders 🧱`, `The Action Takers ⚡`) with paired theme gradients.
-    - **Month-over-Month (MoM) & Year-over-Year (YoY) Trends**: Algorithmically generates exact trend callouts (e.g. `"Spending down 10% from last month!"` / `"Spending up 15% from last month!"`, and `"Spending down 31% from last November!"` / `"Spending up 30% from last November!"`).
-    - **Top 5 Category Rankings**: Computes spend amounts and percent-of-total breakdown with visual meter bars.
-    - **Merchant & Transaction Spotlight**: Identifies the most frequented merchant and biggest single purchase.
-    - **Budget MVP & Rollovers**: Highlights the category with the highest dollar surplus under budget and partner rollover carryovers.
-    - **Savings Celebration & Milestones**: Highlights leftover stash transferred to savings and unlocks milestones (e.g. Under-budget streak, First month closed, 20%+ savings rate).
-    - **Interactive Wrapped Story Deck**: 7 full-screen slides with auto-advancing story bars, pause/play, keyboard controls (`Space`, `←`, `→`), confetti celebration, and a shareable summary recap card.
+    - **Household Persona Archetype**: Computes spending profile dynamically (e.g., `The Super Savers 🚀` for 30%+ allocated to Savings, `The Budget Champions 🏆`, `The Foodie Household 🍕`, `The Comeback Ninjas 🥷`, `The Steady Builders 🧱`, `The Action Takers ⚡`) with paired theme gradients.
+    - **Month-over-Month (MoM) & Year-over-Year (YoY) Trends**: Algorithmically generates exact trend callouts.
+    - **Top 5 Category Rankings**, **Merchant & Transaction Spotlight**, and **Budget MVP & Rollovers**.
+    - **Allocated Savings & Buffer Money Celebration & Milestones**: Highlights actual amounts allocated to `Savings` (`allocated_to_savings` & `savings_rate_pct`) alongside checking **Buffer Money** (`buffer_money` with `InfoTip`), and unlocks Household Badge Showroom milestones.
+    - **Interactive Wrapped Story Deck**: Full-screen slides with auto-advancing story bars, pause/play, keyboard controls (`Space`, `←`, `→`), celebration effects, and a Wrapped Summary Poster.
 
 ### 3.6 Security & Plaid Production Architecture
 - **Authentication**: All `/api/*` endpoints (except `/api/health`, `/api/auth/setup-status`, `/api/auth/login`, and WebAuthn assertion endpoints) require a valid `gibson_session` `HttpOnly` cookie or `Bearer` token (`backend/app.py`).
@@ -263,6 +265,13 @@ GibsonFamily/
   - **Forfeit & New Game (`POST /api/splendor/<id>/forfeit`, `POST /api/splendor/new`)**: Partners can forfeit an active match or start a new game at any time.
 - **Database Match History & Analytics (`GET /api/splendor/state`)**:
   - Stores every match in `splendor_games`, tracking total games played, status (`active`, `completed`, `forfeited`), `player1_cards_played`, `player2_cards_played`, `player1_points`, `player2_points`, `winner_partner_id`, `wager_amount`, `net_wager_won`, and `turns_count` for head-to-head win rate and card-count analytics.
+
+### 3.7b Weekly Recap Video Queue & Partner Comments (`recap_clips`, `recap_clip_comments`, `RecapModule.jsx`)
+- **Weekly/Daily Reels & Shorts Queue (`GET/POST/PUT/DELETE /api/recap/clips`)**:
+  - Partners queue Instagram Reels, YouTube Shorts, or video links with optional notes (`notif_type = 'recap_added'`, `link_tab = 'recap'`) and watch them back-to-back in the full-screen Recap Player.
+- **Per-Video Comments & Partner Notifications (`recap_clip_comments` table, `POST/DELETE /api/recap/clips/<id>/comments`)**:
+  - Each video card in the Weekly Recap grid (and inside the full-screen Recap Player) includes a compact comment & reply section showing partner color avatars, replies, and inline comment submission.
+  - Posting a comment automatically sends an in-app + Web Push notification (`notif_type = 'recap_comment'`, `link_tab = 'recap'`, `reference_id = clip_id`) to the other partner.
 
 ### 3.8 Security, Encryption & App Store Compliance Architecture
 - **Plaid Token Encryption at Rest & Key Rotation (`backend/security.py`)**:

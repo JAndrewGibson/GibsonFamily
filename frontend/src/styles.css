@@ -7111,10 +7111,18 @@ html[data-theme='light'] .splendor-wager-badge {
 
 .recap-clip-card {
   display: flex;
-  gap: 0.85rem;
+  flex-direction: column;
+  gap: 0.7rem;
   padding: 0.85rem;
   align-items: stretch;
   transition: opacity 0.15s ease, border-color 0.15s ease;
+}
+
+.recap-clip-top {
+  display: flex;
+  gap: 0.85rem;
+  align-items: stretch;
+  min-width: 0;
 }
 
 .recap-clip-card.is-watched {
@@ -7262,6 +7270,141 @@ html[data-theme='light'] .splendor-wager-badge {
 
 .btn-icon-subtle.is-active-fav {
   color: #ec4899;
+}
+
+.recap-comment-focus-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+}
+
+.recap-comment-focus-btn.has-comments {
+  color: var(--primary);
+}
+
+.recap-comment-count {
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* Per-Video Comment & Reply Section */
+.recap-comments-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.6rem;
+  min-width: 0;
+}
+
+.recap-comments-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  max-height: 145px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.recap-comments-list.is-player {
+  max-height: 115px;
+}
+
+.recap-comment-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 0.38rem 0.55rem;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  min-width: 0;
+}
+
+.recap-comment-avatar {
+  width: 19px;
+  height: 19px;
+  min-width: 19px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 0.66rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 1px;
+}
+
+.recap-comment-content {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.recap-comment-author {
+  font-weight: 700;
+  color: var(--text-main);
+  margin-right: 0.2rem;
+}
+
+.recap-comment-text {
+  color: var(--text-main);
+  opacity: 0.92;
+}
+
+.recap-comment-del-btn {
+  padding: 2px;
+  opacity: 0.65;
+  flex-shrink: 0;
+}
+
+.recap-comment-del-btn:hover {
+  opacity: 1;
+  color: #ef4444;
+}
+
+.recap-comment-form {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.recap-comment-input {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.82rem;
+  padding: 0.42rem 0.65rem;
+  min-height: 36px;
+}
+
+.recap-comment-send-btn {
+  flex-shrink: 0;
+  padding: 0.42rem 0.6rem;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.recap-player-comments {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.55rem 0.65rem;
+}
+
+.recap-comments-empty {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  text-align: center;
+  padding: 0.2rem 0;
 }
 
 /* Full-screen Back-to-Back Recap Player */
@@ -7437,6 +7580,16 @@ html[data-theme='light'] .splendor-wager-badge {
     flex: 1;
     height: auto;
     min-height: 0;
+  }
+
+  .recap-comment-input {
+    font-size: 16px !important;
+    min-height: 42px !important;
+  }
+
+  .recap-comment-send-btn {
+    min-height: 42px !important;
+    padding: 0.5rem 0.75rem;
   }
 }
 

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import MonthCloseModal from '../components/MonthCloseModal';
 import MonthRecapModal from '../components/MonthRecapModal';
+import InfoTip from '../components/InfoTip';
 
 function getCurrentYearMonth(startingMonth) {
   const d = new Date();
@@ -245,10 +246,18 @@ export default function DashboardModule({
               <div style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--text-main)' }}>
                 {formatMonthLabel(selectedMonth)} is Closed
               </div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                {summary.month_close?.leftover_amount > 0
-                  ? `$${fmtMoney(summary.month_close.leftover_amount)} non-rollover leftover was transferred to savings.`
-                  : 'Month-end wrap-up complete.'}
+              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                <span>
+                  Allocated <strong style={{ color: '#10b981' }}>${fmtMoney(summary.month_close?.allocated_to_savings ?? summary.allocated_to_savings ?? 0)}</strong> to Savings
+                </span>
+                <span>•</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                  <strong>${fmtMoney(summary.month_close?.buffer_money ?? summary.buffer_money ?? 0)}</strong> Buffer Money (not allocated to savings)
+                  <InfoTip
+                    text="Buffer Money is your unallocated monthly surplus (earned inflow minus expenses and Savings category allocations). It stays in your checking account as a cash cushion and is NOT counted as allocated savings."
+                    size={13}
+                  />
+                </span>
               </div>
             </div>
           </div>

@@ -258,10 +258,10 @@ def test_full_auth_login_lock_notifications_and_request_deletion(client):
     assert req_res.status_code == 201
     req_id = req_res.get_json()["id"]
 
-    # Check Partner 1's notifications
+    # Check Partner 1's notifications (note: in the last 3 days of a month, month_close_prompt may also exist)
     p1_notifs = client.get("/api/notifications", headers=auth_p1).get_json()
-    assert p1_notifs["unread_count"] == 1
-    assert "PlayStation 5 Pro" in p1_notifs["notifications"][0]["title"]
+    assert p1_notifs["unread_count"] >= 1
+    assert any("PlayStation 5 Pro" in n["title"] for n in p1_notifs["notifications"])
 
     # 7. Partner 1 approves/plans the request -> Partner 2 gets a notification!
     decide_res = client.post(
@@ -278,8 +278,8 @@ def test_full_auth_login_lock_notifications_and_request_deletion(client):
     assert decide_res.status_code == 200
 
     p2_notifs = client.get("/api/notifications", headers=auth_p2).get_json()
-    assert p2_notifs["unread_count"] == 1
-    assert "Budget & Timeline Proposed" in p2_notifs["notifications"][0]["title"]
+    assert p2_notifs["unread_count"] >= 1
+    assert any("Budget & Timeline Proposed" in n["title"] for n in p2_notifs["notifications"])
 
     # 8. Delete the purchase request -> verify it is removed
     del_res = client.delete(f"/api/requests/{req_id}?delete_linked_plan=true", headers=auth_p2)
@@ -3443,6 +3443,149 @@ def test_partner_rename_renames_spending_money_category(client):
     jordan_sm = next(p for p in summary["partner_spending_money"] if p["partner_id"] == alex_id)
     assert jordan_sm["category"] == "Jordan's Spending Money"
     assert jordan_sm["spent"] == 40.0
+
+
+def test_allocated_savings_vs_buffer_money_on_close_recap_and_badges(client):
+    res = client.post(
+        "/api/auth/partners",
+        json={
+            "household_name": "Gibson Household",
+            "starting_budget_month": "2026-11",
+            "partners": [
+                {"name": "Alex", "email": "alex.buf@gibson.local", "password": "ValidPassword123!", "monthly_fun_allowance": 200.0},
+                {"name": "Sam", "email": "sam.buf@gibson.local", "password": "ValidPassword123!", "monthly_fun_allowance": 200.0},
+            ],
+        },
+    )
+    assert res.status_code == 201
+    headers = {"Authorization": f"Bearer {res.get_json()['token']}"}
+
+    # Create a "Savings" budget of $500 and a "Groceries" budget of $1,000 for 2026-11
+    b_sav = client.post(
+        "/api/finance/budgets",
+        headers=headers,
+        json={"month": "2026-11", "category": "Savings", "monthly_limit": 500.0, "color": "#10b981"},
+    )
+    assert b_sav.status_code in (200, 201)
+    b_groc = client.post(
+        "/api/finance/budgets",
+        headers=headers,
+        json={"month": "2026-11", "category": "Groceries", "monthly_limit": 1000.0, "color": "#f59e0b"},
+    )
+    assert b_groc.status_code in (200, 201)
+
+    # Log $5,000 payroll income
+    inc = client.post(
+        "/api/finance/income",
+        headers=headers,
+        json={"source_name": "Paycheck", "amount": 5000.0, "income_type": "payroll", "date": "2026-11-15"},
+    )
+    assert inc.status_code == 201
+
+    # Log $800 in Groceries (leaving $200 non-rollover leftover) and $500 in "Savings"
+    t1 = client.post(
+        "/api/finance/transactions",
+        headers=headers,
+        json={"name": "Trader Joe's", "amount": 800.0, "date": "2026-11-16", "category": "Groceries"},
+    )
+    assert t1.status_code == 201
+
+    t2 = client.post(
+        "/api/finance/transactions",
+        headers=headers,
+        json={"name": "HYSA Monthly Allocation", "amount": 500.0, "date": "2026-11-20", "category": "Savings"},
+    )
+    assert t2.status_code == 201
+
+    # Summary: total_monthly_spent excludes Savings ($800), allocated_to_savings is $500 (10%),
+    # net_cashflow is $4,200, and buffer_money is $3,700 ($4,200 - $500).
+    summary = client.get("/api/finance/summary?month=2026-11", headers=headers).get_json()
+    assert summary["total_monthly_spent"] == 800.0
+    assert summary["allocated_to_savings"] == 500.0
+    assert summary["allocated_savings_rate_pct"] == 10.0
+    assert summary["buffer_money"] == 3700.0
+    # Leftover transfer prompt remains intact!
+    assert summary["month_close"]["leftover_amount"] >= 200.0
+
+    # Close 2026-11 and inspect Recap & Badges
+    close_res = client.post(
+        "/api/finance/close-month",
+        headers=headers,
+        json={"month": "2026-11", "notes": "Kept checking buffer"},
+    )
+    assert close_res.status_code in (200, 201)
+    closed_data = close_res.get_json()
+    assert closed_data["allocated_to_savings"] == 500.0
+    assert closed_data["buffer_money"] == 3700.0
+
+    recap = client.get("/api/finance/month-recap?month=2026-11", headers=headers).get_json()
+    assert recap["overview"]["allocated_to_savings"] == 500.0
+    assert recap["overview"]["savings_rate_pct"] == 10.0
+    assert recap["overview"]["buffer_money"] == 3700.0
+
+    # Because only 10% ($500 / $5,000) was allocated to Savings, saver_rate_15 & saver_rate_50 must NOT unlock
+    # despite having 84% raw unspent inflow! And cushion_change_* must NOT unlock since $500 <= $4,200 net_cashflow.
+    badges_by_id = {b["id"]: b for b in recap["badge_showroom"]}
+    assert badges_by_id["saver_rate_15"]["unlocked"] is False
+    assert badges_by_id["saver_rate_50"]["unlocked"] is False
+    assert badges_by_id["cushion_change_any"]["unlocked"] is False
+    assert badges_by_id["cushion_change_100"]["unlocked"] is False
+
+    # History endpoint also reflects allocated_to_savings & buffer_money
+    hist = client.get("/api/finance/history", headers=headers).get_json()["history"]
+    nov = next(h for h in hist if h["budget_month"] == "2026-11")
+    assert nov["total_spent"] == 800.0
+    assert nov["allocated_to_savings"] == 500.0
+    assert nov["buffer_money"] == 3700.0
+    assert nov["savings_rate_pct"] == 10.0
+
+    # Now in 2026-12: Earned Inflow = $4,000, Groceries Spent = $3,000 -> Net Cash Flow = $1,000.
+    # Allocate $1,650 to "Savings" -> sweeps $650 of prior Buffer Money into Savings!
+    client.post(
+        "/api/finance/income",
+        headers=headers,
+        json={"source_name": "Paycheck Dec", "amount": 4000.0, "income_type": "payroll", "date": "2026-12-15"},
+    )
+    client.post(
+        "/api/finance/transactions",
+        headers=headers,
+        json={"name": "December Expenses", "amount": 3000.0, "date": "2026-12-16", "category": "Groceries"},
+    )
+    client.post(
+        "/api/finance/transactions",
+        headers=headers,
+        json={"name": "HYSA Buffer Sweep", "amount": 1650.0, "date": "2026-12-20", "category": "Savings"},
+    )
+
+    # Preview before closing 2026-12: pending_unlock is True for Tiers I, II ($100+), and III ($500+), False for IV ($1,000+)
+    dec_preview = client.get("/api/finance/month-recap?month=2026-12", headers=headers).get_json()
+    assert dec_preview["overview"]["net_cashflow"] == 1000.0
+    assert dec_preview["overview"]["allocated_to_savings"] == 1650.0
+    assert dec_preview["overview"]["buffer_money"] == 0.0
+    assert dec_preview["overview"]["buffer_swept_to_savings"] == 650.0
+    prev_badges = {b["id"]: b for b in dec_preview["badge_showroom"]}
+    assert prev_badges["cushion_change_any"]["pending_unlock"] is True
+    assert prev_badges["cushion_change_100"]["pending_unlock"] is True
+    assert prev_badges["cushion_change_500"]["pending_unlock"] is True
+    assert prev_badges["cushion_change_1000"]["pending_unlock"] is False
+
+    # Close 2026-12 -> Tiers I, II, and III officially unlock; Tiers IV and V stay locked!
+    close_dec = client.post(
+        "/api/finance/close-month",
+        headers=headers,
+        json={"month": "2026-12", "notes": "Swept $650 buffer into savings"},
+    )
+    assert close_dec.status_code in (200, 201)
+    dec_recap = client.get("/api/finance/month-recap?month=2026-12", headers=headers).get_json()
+    dec_badges = {b["id"]: b for b in dec_recap["badge_showroom"]}
+    assert dec_badges["cushion_change_any"]["unlocked"] is True
+    assert dec_badges["cushion_change_100"]["unlocked"] is True
+    assert dec_badges["cushion_change_500"]["unlocked"] is True
+    assert dec_badges["cushion_change_1000"]["unlocked"] is False
+    assert dec_badges["cushion_change_2500"]["unlocked"] is False
+    assert dec_badges["cushion_change_500"]["family"] == "Change under the cushions"
+
+
 
 
 

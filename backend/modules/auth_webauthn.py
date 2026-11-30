@@ -595,6 +595,8 @@ def reset_all_data():
     _revoke_plaid_items_at_provider(plaid_items)
 
     for table in [
+        "recap_clip_comments",
+        "recap_clips",
         "splendor_games",
         "closed_months",
         "monthly_income_projections",

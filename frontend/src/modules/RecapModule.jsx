@@ -11,8 +11,10 @@ import {
   ExternalLink,
   Film,
   Heart,
+  MessageCircle,
   Play,
   Plus,
+  Send,
   Share2,
   Sparkles,
   Trash2,
@@ -62,6 +64,7 @@ function PlatformBadge({ platform }) {
 }
 
 export default function RecapModule({
+  activePartner,
   onDataChanged,
   syncVersion,
   pendingShareUrl,
@@ -99,7 +102,13 @@ export default function RecapModule({
   const [playerIndex, setPlayerIndex] = useState(0);
   const [playerFinished, setPlayerFinished] = useState(false);
   const [autoAdvance, setAutoAdvance] = useState(true);
+  const [playerCommentsOpen, setPlayerCommentsOpen] = useState(false);
   const ytIframeRef = useRef(null);
+
+  // Per-video comments state
+  const [commentDrafts, setCommentDrafts] = useState({});
+  const [submittingCommentId, setSubmittingCommentId] = useState(null);
+  const commentInputRefs = useRef({});
 
   const loadClips = useCallback(
     async ({ silent = false } = {}) => {
@@ -110,7 +119,13 @@ export default function RecapModule({
           params.set('key', selectedKey);
         }
         const data = await apiFetch(`/api/recap/clips?${params.toString()}`);
-        setClips(data.clips || []);
+        const freshClips = data.clips || [];
+        setClips(freshClips);
+        setPlayerQueue((prev) => {
+          if (!prev.length) return prev;
+          const byId = new Map(freshClips.map((fc) => [fc.id, fc]));
+          return prev.map((pc) => (byId.has(pc.id) ? { ...pc, ...byId.get(pc.id) } : pc));
+        });
         setWeeks(data.weeks || []);
         setDays(data.days || []);
         if (data.summary) setSummary(data.summary);
@@ -232,6 +247,48 @@ export default function RecapModule({
     onDataChanged?.();
   };
 
+  const handleAddComment = async (e, clipId) => {
+    e.preventDefault();
+    const text = (commentDrafts[clipId] || '').trim();
+    if (!text) return;
+    setSubmittingCommentId(clipId);
+    try {
+      const res = await apiFetch(`/api/recap/clips/${clipId}/comments`, {
+        method: 'POST',
+        body: JSON.stringify({ comment: text }),
+      });
+      setCommentDrafts((prev) => ({ ...prev, [clipId]: '' }));
+      if (res?.clip) {
+        setClips((prev) => prev.map((c) => (c.id === clipId ? res.clip : c)));
+        setPlayerQueue((prev) => prev.map((c) => (c.id === clipId ? res.clip : c)));
+      } else {
+        await loadClips({ silent: true });
+      }
+      onDataChanged?.();
+    } catch (err) {
+      setErrorMsg(err.message || 'Could not post comment');
+    } finally {
+      setSubmittingCommentId(null);
+    }
+  };
+
+  const handleDeleteComment = async (clipId, commentId) => {
+    try {
+      const res = await apiFetch(`/api/recap/clips/${clipId}/comments/${commentId}`, {
+        method: 'DELETE',
+      });
+      if (res?.clip) {
+        setClips((prev) => prev.map((c) => (c.id === clipId ? res.clip : c)));
+        setPlayerQueue((prev) => prev.map((c) => (c.id === clipId ? res.clip : c)));
+      } else {
+        await loadClips({ silent: true });
+      }
+      onDataChanged?.();
+    } catch (err) {
+      setErrorMsg(err.message || 'Could not delete comment');
+    }
+  };
+
   const handleMarkPeriodWatched = async () => {
     await apiFetch('/api/recap/clips/mark-period-watched', {
       method: 'POST',
@@ -256,9 +313,9 @@ export default function RecapModule({
     const startIdx =
       startAtClipId !== null
         ? Math.max(
-            0,
-            queue.findIndex((c) => c.id === startAtClipId)
-          )
+          0,
+          queue.findIndex((c) => c.id === startAtClipId)
+        )
         : 0;
 
     setPlayerQueue(queue);
@@ -315,7 +372,9 @@ export default function RecapModule({
         payload &&
         payload.event === 'onStateChange' &&
         payload.info === 0 &&
-        autoAdvance
+        autoAdvance &&
+        !playerCommentsOpen &&
+        !(commentDrafts[currentClip.id] || '').trim()
       ) {
         advancePlayer({ markWatched: true });
       }
@@ -323,7 +382,7 @@ export default function RecapModule({
 
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [playerOpen, playerFinished, currentClip, autoAdvance, advancePlayer]);
+  }, [playerOpen, playerFinished, currentClip, autoAdvance, playerCommentsOpen, commentDrafts, advancePlayer]);
 
   const registerYouTubeListener = () => {
     try {
@@ -530,115 +589,202 @@ export default function RecapModule({
         </div>
       ) : (
         <div className="recap-grid">
-          {clips.map((clip) => (
-            <div
-              key={clip.id}
-              className={`card recap-clip-card ${clip.watched ? 'is-watched' : ''}`}
-            >
-              <button
-                type="button"
-                className="recap-thumb-btn"
-                onClick={() => startRecapPlayer(clip.id)}
-                title="Play in Recap Viewer"
+          {clips.map((clip) => {
+            const clipComments = clip.comments || [];
+            const draftVal = commentDrafts[clip.id] || '';
+            return (
+              <div
+                key={clip.id}
+                className={`card recap-clip-card ${clip.watched ? 'is-watched' : ''}`}
               >
-                {clip.thumbnail_url ? (
-                  <img
-                    src={clip.thumbnail_url}
-                    alt={clip.title || 'Video thumbnail'}
-                    className="recap-thumb-img"
-                    loading="lazy"
-                  />
-                ) : (
-                  <div
-                    className={`recap-thumb-placeholder ${
-                      clip.platform === 'instagram_reel' ? 'is-ig' : 'is-other'
-                    }`}
-                  >
-                    {clip.platform === 'instagram_reel' ? (
-                      <Clapperboard size={28} />
-                    ) : (
-                      <Film size={28} />
-                    )}
-                  </div>
-                )}
-                <span className="recap-play-overlay">
-                  <Play size={18} fill="currentColor" />
-                </span>
-              </button>
-
-              <div className="recap-clip-body">
-                <div className="recap-clip-meta-top">
-                  <PlatformBadge platform={clip.platform} />
-                  <span
-                    className="recap-sender-pill"
-                    style={{
-                      borderColor: clip.submitted_by_color || 'var(--border)',
-                    }}
-                  >
-                    <span
-                      className="recap-sender-dot"
-                      style={{ background: clip.submitted_by_color || 'var(--primary)' }}
-                    />
-                    {clip.submitted_by_name || 'Partner'}
-                  </span>
-                </div>
-
-                <div className="recap-clip-title">
-                  {clip.title || 'Shared Video'}
-                </div>
-
-                {clip.note && <div className="recap-clip-note">“{clip.note}”</div>}
-
-                <div className="recap-clip-actions">
+                <div className="recap-clip-top">
                   <button
                     type="button"
-                    className={`btn btn-sm ${clip.watched ? 'btn-ghost' : 'btn-primary'}`}
+                    className="recap-thumb-btn"
                     onClick={() => startRecapPlayer(clip.id)}
+                    title="Play in Recap Viewer"
                   >
-                    <Play size={14} />
-                    <span>{clip.watched ? 'Replay' : 'Watch'}</span>
+                    {clip.thumbnail_url ? (
+                      <img
+                        src={clip.thumbnail_url}
+                        alt={clip.title || 'Video thumbnail'}
+                        className="recap-thumb-img"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div
+                        className={`recap-thumb-placeholder ${clip.platform === 'instagram_reel' ? 'is-ig' : 'is-other'
+                          }`}
+                      >
+                        {clip.platform === 'instagram_reel' ? (
+                          <Clapperboard size={28} />
+                        ) : (
+                          <Film size={28} />
+                        )}
+                      </div>
+                    )}
+                    <span className="recap-play-overlay">
+                      <Play size={18} fill="currentColor" />
+                    </span>
                   </button>
-                  <button
-                    type="button"
-                    className={`btn-icon-subtle ${clip.watched ? 'is-active-ok' : ''}`}
-                    onClick={() => handleToggleWatched(clip)}
-                    title={clip.watched ? 'Mark as unwatched' : 'Mark as watched'}
-                    aria-label={clip.watched ? 'Mark as unwatched' : 'Mark as watched'}
+
+                  <div className="recap-clip-body">
+                    <div className="recap-clip-meta-top">
+                      <PlatformBadge platform={clip.platform} />
+                      <span
+                        className="recap-sender-pill"
+                        style={{
+                          borderColor: clip.submitted_by_color || 'var(--border)',
+                        }}
+                      >
+                        <span
+                          className="recap-sender-dot"
+                          style={{ background: clip.submitted_by_color || 'var(--primary)' }}
+                        />
+                        {clip.submitted_by_name || 'Partner'}
+                      </span>
+                    </div>
+
+                    <div className="recap-clip-title">
+                      {clip.title || 'Shared Video'}
+                    </div>
+
+                    {clip.note && <div className="recap-clip-note">“{clip.note}”</div>}
+
+                    <div className="recap-clip-actions">
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${clip.watched ? 'btn-ghost' : 'btn-primary'}`}
+                        onClick={() => startRecapPlayer(clip.id)}
+                      >
+                        <Play size={14} />
+                        <span>{clip.watched ? 'Replay' : 'Watch'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn-icon-subtle ${clip.watched ? 'is-active-ok' : ''}`}
+                        onClick={() => handleToggleWatched(clip)}
+                        title={clip.watched ? 'Mark as unwatched' : 'Mark as watched'}
+                        aria-label={clip.watched ? 'Mark as unwatched' : 'Mark as watched'}
+                      >
+                        <CheckCircle2 size={18} />
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn-icon-subtle ${clip.favorite ? 'is-active-fav' : ''}`}
+                        onClick={() => handleToggleFavorite(clip)}
+                        title={clip.favorite ? 'Remove favorite' : 'Favorite'}
+                        aria-label={clip.favorite ? 'Remove favorite' : 'Favorite'}
+                      >
+                        <Heart size={18} fill={clip.favorite ? 'currentColor' : 'none'} />
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn-icon-subtle recap-comment-focus-btn ${clipComments.length > 0 ? 'has-comments' : ''}`}
+                        onClick={() => commentInputRefs.current[clip.id]?.focus()}
+                        title="Reply or comment on this video"
+                        aria-label="Reply or comment on this video"
+                      >
+                        <MessageCircle size={17} />
+                        {clipComments.length > 0 && (
+                          <span className="recap-comment-count">{clipComments.length}</span>
+                        )}
+                      </button>
+                      <a
+                        href={clip.normalized_url || clip.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn-icon-subtle"
+                        title="Open original link"
+                        aria-label="Open original link"
+                      >
+                        <ExternalLink size={17} />
+                      </a>
+                      <button
+                        type="button"
+                        className="btn-icon-subtle"
+                        onClick={() => handleDeleteClip(clip.id)}
+                        title="Delete clip"
+                        aria-label="Delete clip"
+                      >
+                        <Trash2 size={17} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Per-Video Small Comment & Reply Section */}
+                <div className="recap-comments-section">
+                  {clipComments.length > 0 && (
+                    <div className="recap-comments-list">
+                      {clipComments.map((c) => (
+                        <div key={c.id} className="recap-comment-item">
+                          <span
+                            className="recap-comment-avatar"
+                            style={{ background: c.partner_color || 'var(--primary)' }}
+                          >
+                            {(c.partner_name || 'P').charAt(0).toUpperCase()}
+                          </span>
+                          <div className="recap-comment-content">
+                            <span className="recap-comment-author">
+                              {c.partner_name || 'Partner'}
+                            </span>{' '}
+                            <span className="recap-comment-text">{c.comment}</span>
+                          </div>
+                          {(!activePartner || c.partner_id === activePartner.id) && (
+                            <button
+                              type="button"
+                              className="btn-icon-subtle recap-comment-del-btn"
+                              onClick={() => handleDeleteComment(clip.id, c.id)}
+                              title="Delete comment"
+                              aria-label="Delete comment"
+                            >
+                              <X size={13} />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <form
+                    className="recap-comment-form"
+                    onSubmit={(e) => handleAddComment(e, clip.id)}
                   >
-                    <CheckCircle2 size={18} />
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn-icon-subtle ${clip.favorite ? 'is-active-fav' : ''}`}
-                    onClick={() => handleToggleFavorite(clip)}
-                    title={clip.favorite ? 'Remove favorite' : 'Favorite'}
-                    aria-label={clip.favorite ? 'Remove favorite' : 'Favorite'}
-                  >
-                    <Heart size={18} fill={clip.favorite ? 'currentColor' : 'none'} />
-                  </button>
-                  <a
-                    href={clip.normalized_url || clip.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn-icon-subtle"
-                    title="Open original link"
-                    aria-label="Open original link"
-                  >
-                    <ExternalLink size={17} />
-                  </a>
-                  <button
-                    type="button"
-                    className="btn-icon-subtle"
-                    onClick={() => handleDeleteClip(clip.id)}
-                    title="Delete clip"
-                    aria-label="Delete clip"
-                  >
-                    <Trash2 size={17} />
-                  </button>
+                    <input
+                      ref={(el) => {
+                        commentInputRefs.current[clip.id] = el;
+                      }}
+                      type="text"
+                      className="input recap-comment-input"
+                      placeholder={
+                        clipComments.length > 0
+                          ? 'Write a reply...'
+                          : 'Add a comment on this video...'
+                      }
+                      value={draftVal}
+                      onChange={(e) =>
+                        setCommentDrafts((prev) => ({
+                          ...prev,
+                          [clip.id]: e.target.value,
+                        }))
+                      }
+                      maxLength={500}
+                    />
+                    <button
+                      type="submit"
+                      className="btn btn-primary btn-sm recap-comment-send-btn"
+                      disabled={submittingCommentId === clip.id || !draftVal.trim()}
+                      title="Send comment"
+                      aria-label="Send comment"
+                    >
+                      <Send size={14} />
+                    </button>
+                  </form>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -676,6 +822,25 @@ export default function RecapModule({
                     />
                     <span>Auto-next</span>
                   </label>
+                )}
+                {!playerFinished && (
+                  <button
+                    type="button"
+                    className={`btn-icon-subtle recap-comment-focus-btn ${playerCommentsOpen || (currentClip.comments || []).length > 0
+                        ? 'has-comments'
+                        : ''
+                      }`}
+                    onClick={() => setPlayerCommentsOpen((v) => !v)}
+                    aria-label="Toggle video comments"
+                    title="Comments & replies"
+                  >
+                    <MessageCircle size={19} />
+                    {(currentClip.comments || []).length > 0 && (
+                      <span className="recap-comment-count">
+                        {(currentClip.comments || []).length}
+                      </span>
+                    )}
+                  </button>
                 )}
                 {!playerFinished && (
                   <button
@@ -780,6 +945,77 @@ export default function RecapModule({
                     >
                       Open in Instagram <ExternalLink size={12} />
                     </a>
+                  </div>
+                )}
+
+                {playerCommentsOpen && (
+                  <div className="recap-player-comments">
+                    {(currentClip.comments || []).length > 0 ? (
+                      <div className="recap-comments-list is-player">
+                        {(currentClip.comments || []).map((c) => (
+                          <div key={c.id} className="recap-comment-item">
+                            <span
+                              className="recap-comment-avatar"
+                              style={{ background: c.partner_color || 'var(--primary)' }}
+                            >
+                              {(c.partner_name || 'P').charAt(0).toUpperCase()}
+                            </span>
+                            <div className="recap-comment-content">
+                              <span className="recap-comment-author">
+                                {c.partner_name || 'Partner'}
+                              </span>{' '}
+                              <span className="recap-comment-text">{c.comment}</span>
+                            </div>
+                            {(!activePartner || c.partner_id === activePartner.id) && (
+                              <button
+                                type="button"
+                                className="btn-icon-subtle recap-comment-del-btn"
+                                onClick={() => handleDeleteComment(currentClip.id, c.id)}
+                                title="Delete comment"
+                                aria-label="Delete comment"
+                              >
+                                <X size={13} />
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="recap-comments-empty">
+                        No comments yet — leave a reply for your partner!
+                      </div>
+                    )}
+
+                    <form
+                      className="recap-comment-form"
+                      onSubmit={(e) => handleAddComment(e, currentClip.id)}
+                    >
+                      <input
+                        type="text"
+                        className="input recap-comment-input"
+                        placeholder="Reply to this video..."
+                        value={commentDrafts[currentClip.id] || ''}
+                        onChange={(e) =>
+                          setCommentDrafts((prev) => ({
+                            ...prev,
+                            [currentClip.id]: e.target.value,
+                          }))
+                        }
+                        maxLength={500}
+                      />
+                      <button
+                        type="submit"
+                        className="btn btn-primary btn-sm recap-comment-send-btn"
+                        disabled={
+                          submittingCommentId === currentClip.id ||
+                          !(commentDrafts[currentClip.id] || '').trim()
+                        }
+                        title="Send comment"
+                        aria-label="Send comment"
+                      >
+                        <Send size={14} />
+                      </button>
+                    </form>
                   </div>
                 )}
 

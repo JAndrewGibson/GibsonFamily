@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { apiFetch } from '../api';
+import InfoTip from './InfoTip';
 import {
   AlertTriangle,
   ArrowRight,
@@ -147,6 +148,14 @@ export default function MonthCloseModal({
   const leftoverAmt = Number(status?.leftover_amount || 0);
   const excessIncomeAmt = Number(status?.excess_income || 0);
   const recommendedTransferAmt = Number(status?.recommended_savings_transfer ?? leftoverAmt);
+  const allocatedToSavings = Number(status?.allocated_to_savings ?? status?.overview?.allocated_to_savings ?? 0);
+  const bufferMoney = Number(status?.buffer_money ?? status?.overview?.buffer_money ?? 0);
+  const bufferSweptToSavings = Number(
+    status?.buffer_swept_to_savings ?? status?.overview?.buffer_swept_to_savings ?? 0
+  );
+  const allocatedSavingsRatePct = Number(
+    status?.allocated_savings_rate_pct ?? status?.overview?.savings_rate_pct ?? 0
+  );
   const projectedIncomeAmt = Number(status?.projected_income || 0);
   const incomeVsProjectedPct = Number(status?.income_vs_projected_pct || 0);
   const exceededIncome = Boolean(status?.exceeded_income_projection && excessIncomeAmt > 0);
@@ -155,6 +164,8 @@ export default function MonthCloseModal({
   );
   const rolloverCats = status?.rollover_categories || [];
   const savingsGoalCats = status?.savings_goal_categories || [];
+  const bufferTooltip =
+    'Buffer Money is your unallocated monthly surplus (earned inflow minus expenses and Savings category allocations). It stays in your checking account as a cash cushion and is NOT counted as allocated savings.';
 
   return (
     <div className="finance-modal-backdrop" onClick={onClose} style={{ zIndex: 1050 }}>
@@ -224,10 +235,15 @@ export default function MonthCloseModal({
                         {status.closed_at ? new Date(status.closed_at).toLocaleDateString() : 'earlier'}
                         {status.closed_by_partner_name ? ` by ${status.closed_by_partner_name}` : ''}.
                       </div>
-                      <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                        {status.transferred_to_savings
-                          ? `Leftover surplus of $${fmtMoney(leftoverAmt)} was recorded to savings.`
-                          : 'No savings transfer was recorded.'}
+                      <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap', marginTop: '0.15rem' }}>
+                        <span>
+                          Allocated <strong style={{ color: '#10b981' }}>${fmtMoney(allocatedToSavings)}</strong> to Savings ({allocatedSavingsRatePct}%)
+                        </span>
+                        <span>•</span>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                          <strong>${fmtMoney(bufferMoney)}</strong> Buffer Money (not allocated to savings)
+                          <InfoTip text={bufferTooltip} size={13} />
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -493,6 +509,98 @@ export default function MonthCloseModal({
                         )}
                       </div>
                     ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Allocated Savings vs. Buffer Money Breakdown */}
+              <div
+                style={{
+                  background: 'var(--bg-panel)',
+                  border: '1px solid var(--border)',
+                  borderRadius: '14px',
+                  padding: '1rem 1.15rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.75rem',
+                }}
+              >
+                <div>
+                  <h4 style={{ margin: 0, fontSize: '0.94rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                    What Counts on Close & Recap: Allocated Savings vs. Buffer Money
+                  </h4>
+                  <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.78rem', color: 'var(--text-muted)', lineHeight: 1.4 }}>
+                    Keeping a checking cushion is wise! Only amounts categorized under <strong>Savings</strong> count as allocated savings — any remaining unspent inflow stays recorded as <strong>Buffer Money</strong>.
+                  </p>
+                </div>
+
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+                    gap: '0.7rem',
+                  }}
+                >
+                  <div
+                    style={{
+                      background: 'rgba(16, 185, 129, 0.1)',
+                      border: '1px solid rgba(16, 185, 129, 0.35)',
+                      borderRadius: '10px',
+                      padding: '0.75rem 0.9rem',
+                    }}
+                  >
+                    <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', color: '#10b981' }}>
+                      Allocated to Savings
+                    </div>
+                    <div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#10b981', marginTop: '0.2rem' }}>
+                      ${fmtMoney(allocatedToSavings)}
+                    </div>
+                    <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
+                      {allocatedSavingsRatePct}% of inflow • Counted as actual savings
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      background: 'rgba(6, 182, 212, 0.08)',
+                      border: '1px solid rgba(6, 182, 212, 0.3)',
+                      borderRadius: '10px',
+                      padding: '0.75rem 0.9rem',
+                    }}
+                  >
+                    <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', color: '#06b6d4', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                      <span>Buffer Money</span>
+                      <InfoTip text={bufferTooltip} size={13} align="right" />
+                    </div>
+                    <div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#06b6d4', marginTop: '0.2rem' }}>
+                      ${fmtMoney(bufferMoney)}
+                    </div>
+                    <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
+                      Checking surplus • Not allocated to savings
+                    </div>
+                  </div>
+                </div>
+
+                {bufferSweptToSavings > 0 && (
+                  <div
+                    style={{
+                      background: 'rgba(245, 158, 11, 0.12)',
+                      border: '1px solid rgba(245, 158, 11, 0.4)',
+                      borderRadius: '10px',
+                      padding: '0.65rem 0.85rem',
+                      fontSize: '0.8rem',
+                      color: 'var(--text-main)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.5rem',
+                    }}
+                  >
+                    <span style={{ fontSize: '1.1rem' }}>🛋️</span>
+                    <div>
+                      <strong>Change under the cushions:</strong> You put{' '}
+                      <strong style={{ color: '#10b981' }}>${fmtMoney(bufferSweptToSavings)}</strong> more into Savings
+                      than this month&apos;s net inflow — sweeping checking Buffer Money into savings!
+                    </div>
                   </div>
                 )}
               </div>

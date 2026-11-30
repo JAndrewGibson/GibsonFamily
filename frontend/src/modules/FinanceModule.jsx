@@ -1578,6 +1578,17 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
   const projectedIncome = Number(summary.projected_monthly_income || 0);
   const totalBudget = Number(summary.total_monthly_budget || 0);
   const totalSpent = Number(summary.total_monthly_spent || 0);
+  const allocatedToSavings = Number(
+    summary.month_close?.allocated_to_savings ?? summary.allocated_to_savings ?? 0
+  );
+  const bufferMoney = Number(
+    summary.month_close?.buffer_money ?? summary.buffer_money ?? 0
+  );
+  const allocatedSavingsRatePct = Number(
+    summary.month_close?.allocated_savings_rate_pct ?? summary.allocated_savings_rate_pct ?? 0
+  );
+  const bufferTooltip =
+    'Buffer Money is your unallocated monthly surplus (earned inflow minus expenses and Savings category allocations). It stays in your checking account as a cash cushion and is NOT counted as allocated savings.';
 
   // Separate explicit savings budgets (e.g. "Future Purchase Savings") from spending category budgets
   const savingsBudgetLimit = Number(
@@ -1752,7 +1763,7 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
   // 2. Spending Breakdown Pie / Donut Chart Slices
   const categorySpendMap = new Map();
   (summary.budgets || []).forEach((b) => {
-    if (b.spent > 0) {
+    if (b.spent > 0 && !b.is_savings_category) {
       categorySpendMap.set(b.category, {
         category: b.category,
         spent: Number(b.spent),
@@ -1761,7 +1772,7 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
     }
   });
   untrackedWithSpend.forEach((u) => {
-    if (u.month_spent > 0 && !categorySpendMap.has(u.name)) {
+    if (u.month_spent > 0 && u.category_type !== 'savings' && !categorySpendMap.has(u.name)) {
       categorySpendMap.set(u.name, {
         category: `${u.name} (Untracked)`,
         spent: Number(u.month_spent),
@@ -2515,10 +2526,15 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
               <div style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--text-main)' }}>
                 {formatMonthLabel(selectedMonth)} is Closed
               </div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                {summary.month_close?.leftover_amount > 0
-                  ? `$${summary.month_close.leftover_amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} non-rollover leftover was transferred to savings.`
-                  : 'Month-end wrap-up complete.'}
+              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                <span>
+                  Allocated <strong style={{ color: '#10b981' }}>${allocatedToSavings.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> to Savings ({allocatedSavingsRatePct}%)
+                </span>
+                <span>•</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                  <strong>${bufferMoney.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> Buffer Money (not allocated to savings)
+                  <InfoTip text={bufferTooltip} size={13} />
+                </span>
               </div>
             </div>
           </div>
@@ -3298,13 +3314,17 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
           {/* CHART 1: BAR GRAPH — PROJECTED & ACTUAL INCOME VS. EXPENSES */}
           {activeChart === 'income_vs_expenses' && (
             <div className="chart-panel-body">
-              <div className="chart-section-title">
+              <div className="chart-section-title" style={{ flexWrap: 'wrap', gap: '0.35rem' }}>
                 <strong>{formatMonthLabel(selectedMonth)}: Projected Income vs. Expenses</strong>
-                <span className="text-muted">
-                  Savings rate:{' '}
-                  {actualIncome > 0
-                    ? `${Math.round(((actualIncome - totalSpent) / actualIncome) * 100)}%`
-                    : '0%'}
+                <span className="text-muted" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', flexWrap: 'wrap' }}>
+                  <span>
+                    Allocated Savings: <strong className="text-green">${allocatedToSavings.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> ({allocatedSavingsRatePct}%)
+                  </span>
+                  <span>•</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.22rem' }}>
+                    Buffer Money: <strong>${bufferMoney.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+                    <InfoTip text={bufferTooltip} size={13} align="right" />
+                  </span>
                 </span>
               </div>
 
@@ -3531,12 +3551,15 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
             </div>
           )}
 
-          {/* CHART 4: MULTI-MONTH NET CASH FLOW & SAVINGS TREND */}
+          {/* CHART 4: MULTI-MONTH NET CASH FLOW, ALLOCATED SAVINGS & BUFFER MONEY TREND */}
           {activeChart === 'cashflow_trend' && (
             <div className="chart-panel-body">
-              <div className="chart-section-title">
-                <strong>Monthly Net Cash Flow & Savings Rate</strong>
-                <span className="text-muted">Income minus Expenses per month</span>
+              <div className="chart-section-title" style={{ flexWrap: 'wrap', gap: '0.35rem' }}>
+                <strong>Monthly Net Cash Flow, Savings & Buffer Money</strong>
+                <span className="text-muted" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                  <span>Allocated Savings vs. unallocated Buffer Money</span>
+                  <InfoTip text={bufferTooltip} size={13} align="right" />
+                </span>
               </div>
 
               {recentHistoryChrono.length === 0 ? (
@@ -3549,7 +3572,11 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
                     const net = Number(m.net_cashflow || 0);
                     const inc = Number(m.total_income || 0);
                     const sp = Number(m.total_spent || 0);
-                    const savingsRate = inc > 0 ? Math.round(((inc - sp) / inc) * 100) : 0;
+                    const allocSav = Number(m.allocated_to_savings || 0);
+                    const bufMoney = Number(m.buffer_money || 0);
+                    const savingsRate = Number(
+                      m.allocated_savings_rate_pct ?? m.savings_rate_pct ?? 0
+                    );
                     const barWidth = Math.min(
                       100,
                       Math.max(8, (Math.abs(net) / maxHistoryVal) * 100)
@@ -3561,14 +3588,14 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
                           }`}
                         onClick={() => setSelectedMonth(m.budget_month)}
                       >
-                        <div className="cashflow-trend-meta">
+                        <div className="cashflow-trend-meta" style={{ flexWrap: 'wrap', gap: '0.35rem' }}>
                           <div>
                             <strong>{formatShortMonth(m.budget_month)}</strong>
                             <small className="text-muted" style={{ marginLeft: '0.45rem' }}>
-                              In: ${inc.toFixed(0)} • Out: ${sp.toFixed(0)}
+                              In: ${inc.toFixed(0)} • Out: ${sp.toFixed(0)} • Saved: ${allocSav.toFixed(0)}
                             </small>
                           </div>
-                          <div className="topbar-right">
+                          <div className="topbar-right" style={{ flexWrap: 'wrap', gap: '0.3rem' }}>
                             <span
                               className={`font-mono ${net >= 0 ? 'text-green' : 'text-danger'
                                 }`}
@@ -3579,11 +3606,25 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
                             </span>
                             {inc > 0 && (
                               <span
-                                className={`pill ${savingsRate >= 0 ? 'pill-green' : 'pill-red'
+                                className={`pill ${allocSav > 0 ? 'pill-green' : 'pill-slate'
                                   }`}
                                 style={{ fontSize: '0.68rem' }}
                               >
                                 {savingsRate}% saved
+                              </span>
+                            )}
+                            {bufMoney > 0 && (
+                              <span
+                                className="pill"
+                                style={{
+                                  fontSize: '0.68rem',
+                                  background: 'rgba(6, 182, 212, 0.14)',
+                                  color: '#06b6d4',
+                                  border: '1px solid rgba(6, 182, 212, 0.35)',
+                                }}
+                                title="Buffer Money: unallocated surplus kept in checking (not counted as savings)"
+                              >
+                                ${bufMoney.toFixed(0)} buffer
                               </span>
                             )}
                           </div>
@@ -5068,20 +5109,46 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
                               </strong>
                             </div>
                             <div>
-                              <span className="text-muted">Net Cash Flow</span>
-                              <strong
-                                className={
-                                  (mItem.net_cashflow || 0) >= 0 ? 'text-cyan' : 'text-danger'
-                                }
-                              >
-                                {(mItem.net_cashflow || 0) >= 0 ? '+' : '-'}$
-                                {Math.abs(Number(mItem.net_cashflow || 0)).toLocaleString(
+                              <span className="text-muted">Allocated Savings</span>
+                              <strong className="text-green">
+                                $
+                                {Number(mItem.allocated_to_savings || 0).toLocaleString(
                                   'en-US',
                                   {
                                     minimumFractionDigits: 2,
                                   }
                                 )}
                               </strong>
+                              <small
+                                style={{ display: 'block', fontSize: '0.7rem' }}
+                                className="text-muted"
+                              >
+                                {Number(
+                                  mItem.allocated_savings_rate_pct ?? mItem.savings_rate_pct ?? 0
+                                )}
+                                % of inflow
+                              </small>
+                            </div>
+                            <div>
+                              <span
+                                className="text-muted"
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}
+                              >
+                                Buffer Money
+                                <InfoTip text={bufferTooltip} size={12} align="right" />
+                              </span>
+                              <strong className="text-cyan">
+                                $
+                                {Number(mItem.buffer_money || 0).toLocaleString('en-US', {
+                                  minimumFractionDigits: 2,
+                                })}
+                              </strong>
+                              <small
+                                style={{ display: 'block', fontSize: '0.7rem' }}
+                                className="text-muted"
+                              >
+                                Not in savings
+                              </small>
                             </div>
                           </div>
 
@@ -7526,7 +7593,7 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
           selectedMonth={selectedMonth}
           activePartner={activePartner}
           onMonthClosed={() => {
-            loadSummary(selectedMonth);
+            loadFinanceData(selectedMonth);
             if (onDataChanged) onDataChanged();
           }}
           onViewRecap={(m) => {
@@ -7543,7 +7610,7 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
           onClose={() => setShowMonthRecapModal(false)}
           selectedMonth={recapTargetMonth || selectedMonth}
           onReopenMonth={() => {
-            loadSummary(selectedMonth);
+            loadFinanceData(selectedMonth);
             if (onDataChanged) onDataChanged();
           }}
         />

@@ -130,6 +130,35 @@ def fetch_clip_metadata(platform: str, normalized_url: str) -> dict:
         return {}
 
 
+def _attach_comments_to_clips(db, clips: list[dict]) -> list[dict]:
+    if not clips:
+        return clips
+    clip_ids = [c["id"] for c in clips]
+    placeholders = ",".join("?" for _ in clip_ids)
+    comment_rows = db.execute(
+        f"""
+        SELECT rc.id, rc.clip_id, rc.partner_id, rc.comment, rc.created_at,
+               p.name AS partner_name, p.avatar_color AS partner_color
+        FROM recap_clip_comments rc
+        LEFT JOIN partners p ON rc.partner_id = p.id
+        WHERE rc.clip_id IN ({placeholders})
+        ORDER BY rc.id ASC
+        """,
+        clip_ids,
+    ).fetchall()
+
+    by_clip: dict[int, list[dict]] = {cid: [] for cid in clip_ids}
+    for r in comment_rows:
+        d = dict(r)
+        by_clip.setdefault(d["clip_id"], []).append(d)
+
+    for c in clips:
+        comments = by_clip.get(c["id"], [])
+        c["comments"] = comments
+        c["comment_count"] = len(comments)
+    return clips
+
+
 def _get_clip_row(db, clip_id: int) -> dict | None:
     row = db.execute(
         """
@@ -140,7 +169,9 @@ def _get_clip_row(db, clip_id: int) -> dict | None:
         """,
         (clip_id,),
     ).fetchone()
-    return dict(row) if row else None
+    if not row:
+        return None
+    return _attach_comments_to_clips(db, [dict(row)])[0]
 
 
 @recap_bp.route("/clips", methods=["GET"])
@@ -205,19 +236,22 @@ def list_clips():
         where_clauses.append("c.favorite = 1")
 
     where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
-    clips = [
-        dict(r)
-        for r in db.execute(
-            f"""
-            SELECT c.*, p.name AS submitted_by_name, p.avatar_color AS submitted_by_color
-            FROM recap_clips c
-            LEFT JOIN partners p ON c.submitted_by = p.id
-            {where_sql}
-            ORDER BY c.watched ASC, c.id DESC
-            """,
-            params,
-        ).fetchall()
-    ]
+    clips = _attach_comments_to_clips(
+        db,
+        [
+            dict(r)
+            for r in db.execute(
+                f"""
+                SELECT c.*, p.name AS submitted_by_name, p.avatar_color AS submitted_by_color
+                FROM recap_clips c
+                LEFT JOIN partners p ON c.submitted_by = p.id
+                {where_sql}
+                ORDER BY c.watched ASC, c.id DESC
+                """,
+                params,
+            ).fetchall()
+        ],
+    )
 
     totals = db.execute(
         """
@@ -401,8 +435,96 @@ def delete_clip(clip_id: int):
         return jsonify({"error": "Authentication required"}), 401
 
     db = get_db()
+    db.execute("DELETE FROM recap_clip_comments WHERE clip_id = ?", (clip_id,))
     cur = db.execute("DELETE FROM recap_clips WHERE id = ?", (clip_id,))
     db.commit()
     if cur.rowcount == 0:
         return jsonify({"error": "Clip not found"}), 404
     return jsonify({"deleted": True, "id": clip_id})
+
+
+@recap_bp.route("/clips/<int:clip_id>/comments", methods=["POST"])
+def add_clip_comment(clip_id: int):
+    actor = getattr(g, "current_partner", None)
+    if not actor:
+        return jsonify({"error": "Authentication required"}), 401
+
+    db = get_db()
+    clip = db.execute("SELECT * FROM recap_clips WHERE id = ?", (clip_id,)).fetchone()
+    if not clip:
+        return jsonify({"error": "Clip not found"}), 404
+
+    data = request.get_json(silent=True) or {}
+    comment_text = (data.get("comment") or "").strip()[:500]
+    if not comment_text:
+        return jsonify({"error": "Please enter a comment."}), 400
+
+    cur = db.execute(
+        """
+        INSERT INTO recap_clip_comments (clip_id, partner_id, comment)
+        VALUES (?, ?, ?)
+        """,
+        (clip_id, actor["id"], comment_text),
+    )
+    comment_id = cur.lastrowid
+
+    clip_title = (clip["title"] or "a Weekly Recap video").strip()[:80]
+    other_partners = db.execute(
+        "SELECT id FROM partners WHERE id != ?",
+        (actor["id"],),
+    ).fetchall()
+    for p in other_partners:
+        create_notification(
+            db,
+            recipient_partner_id=p["id"],
+            actor_partner_id=actor["id"],
+            notif_type="recap_comment",
+            title=f"{actor['name']} commented on Weekly Recap",
+            message=f"{actor['name']} replied to \"{clip_title}\": \"{comment_text[:90]}\"",
+            link_tab="recap",
+            reference_id=clip_id,
+        )
+
+    db.commit()
+
+    created_row = db.execute(
+        """
+        SELECT rc.id, rc.clip_id, rc.partner_id, rc.comment, rc.created_at,
+               p.name AS partner_name, p.avatar_color AS partner_color
+        FROM recap_clip_comments rc
+        LEFT JOIN partners p ON rc.partner_id = p.id
+        WHERE rc.id = ?
+        """,
+        (comment_id,),
+    ).fetchone()
+
+    return (
+        jsonify(
+            {
+                "comment": dict(created_row) if created_row else None,
+                "clip": _get_clip_row(db, clip_id),
+            }
+        ),
+        201,
+    )
+
+
+@recap_bp.route("/clips/<int:clip_id>/comments/<int:comment_id>", methods=["DELETE"])
+def delete_clip_comment(clip_id: int, comment_id: int):
+    actor = getattr(g, "current_partner", None)
+    if not actor:
+        return jsonify({"error": "Authentication required"}), 401
+
+    db = get_db()
+    existing_clip = db.execute("SELECT id FROM recap_clips WHERE id = ?", (clip_id,)).fetchone()
+    if not existing_clip:
+        return jsonify({"error": "Clip not found"}), 404
+
+    cur = db.execute(
+        "DELETE FROM recap_clip_comments WHERE id = ? AND clip_id = ?",
+        (comment_id, clip_id),
+    )
+    db.commit()
+    if cur.rowcount == 0:
+        return jsonify({"error": "Comment not found"}), 404
+    return jsonify({"deleted": True, "id": comment_id, "clip": _get_clip_row(db, clip_id)})

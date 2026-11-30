@@ -1254,10 +1254,13 @@ def _compute_month_leftover_data(db, ym: str) -> dict:
     savings_goal_categories = []
     total_leftover = 0.0
     total_spend = 0.0
+    allocated_to_savings = 0.0
     cat_type_map = _get_category_type_map(db)
+    seen_budget_cats = set()
 
     for b in month_budgets:
         cat = b["category"]
+        seen_budget_cats.add(cat)
         lim = round(float(b["monthly_limit"]), 2)
         gross = round(spend_by_cat.get(cat, 0.0), 2)
         rets = round(returns_by_cat.get(cat, 0.0), 2)
@@ -1267,6 +1270,7 @@ def _compute_month_leftover_data(db, ym: str) -> dict:
         # Savings category represents transfers into savings, not an expense category!
         # Going over is a win (saved more than planned); going under is never treated as "unspent expense leftover".
         if ctype == "savings":
+            allocated_to_savings += net
             savings_goal_categories.append({
                 "category": cat,
                 "monthly_limit": lim,
@@ -1301,7 +1305,41 @@ def _compute_month_leftover_data(db, ym: str) -> dict:
                 "color": b.get("color", "#6366f1"),
             })
 
+    # Include any unbudgeted categories with activity in `ym` (e.g. an unbudgeted "Savings" category or unbudgeted expense)
+    for cat, raw_gross in spend_by_cat.items():
+        if cat in seen_budget_cats:
+            continue
+        gross = round(raw_gross, 2)
+        rets = round(returns_by_cat.get(cat, 0.0), 2)
+        net = round(max(0.0, gross - rets), 2)
+        ctype = _resolve_category_type(cat, cat_type_map)
+        if ctype == "savings":
+            allocated_to_savings += net
+            savings_goal_categories.append({
+                "category": cat,
+                "monthly_limit": 0.0,
+                "contributed": net,
+                "exceeded_by": net,
+                "is_exceeded": bool(net > 0),
+                "color": "#10b981",
+            })
+        else:
+            total_spend += net
+
+    allocated_to_savings = round(allocated_to_savings, 2)
     net_cashflow = round(total_income - total_spend, 2)
+    buffer_money = round(max(0.0, net_cashflow - allocated_to_savings), 2)
+    buffer_swept_to_savings = round(max(0.0, allocated_to_savings - max(0.0, net_cashflow)), 2)
+    allocated_savings_rate_pct = (
+        round((allocated_to_savings / total_income) * 100, 1)
+        if total_income > 0
+        else 0.0
+    )
+    surplus_rate_pct = (
+        round((net_cashflow / total_income) * 100, 1)
+        if total_income > 0
+        else 0.0
+    )
     projected_income = _compute_projected_income_for_month(db, ym, total_income)
     income_vs_projected = round(total_income - projected_income, 2)
     income_vs_projected_pct = (
@@ -1317,6 +1355,11 @@ def _compute_month_leftover_data(db, ym: str) -> dict:
         "total_leftover": round(total_leftover, 2),
         "excess_income": excess_income,
         "recommended_savings_transfer": recommended_savings_transfer,
+        "allocated_to_savings": allocated_to_savings,
+        "buffer_money": buffer_money,
+        "buffer_swept_to_savings": buffer_swept_to_savings,
+        "allocated_savings_rate_pct": allocated_savings_rate_pct,
+        "surplus_rate_pct": surplus_rate_pct,
         "projected_income": projected_income,
         "income_vs_projected": income_vs_projected,
         "income_vs_projected_pct": income_vs_projected_pct,
@@ -1428,7 +1471,18 @@ def _evaluate_badges_for_months(
         m_inc = float(m_lo["total_income"])
         m_sp = float(m_lo["total_spend"])
         m_net = float(m_lo["net_cashflow"])
-        m_rate = round((m_net / m_inc) * 100, 1) if m_inc > 0 else 0.0
+        m_alloc_sav = float(m_lo.get("allocated_to_savings") or 0.0)
+        m_buf = float(m_lo.get("buffer_money") or 0.0)
+        m_buf_swept = float(
+            m_lo.get("buffer_swept_to_savings")
+            if "buffer_swept_to_savings" in m_lo
+            else round(max(0.0, m_alloc_sav - max(0.0, m_net)), 2)
+        )
+        m_rate = float(
+            m_lo.get("allocated_savings_rate_pct")
+            if "allocated_savings_rate_pct" in m_lo
+            else (round((m_alloc_sav / m_inc) * 100, 1) if m_inc > 0 else 0.0)
+        )
 
         # Wall of Shame monthly triggers
         over_cat_items = [
@@ -1483,6 +1537,9 @@ def _evaluate_badges_for_months(
             "budget": m_tot_budget,
             "exp_budget": m_exp_budget,
             "net_cashflow": m_net,
+            "allocated_to_savings": m_alloc_sav,
+            "buffer_money": m_buf,
+            "buffer_swept_to_savings": m_buf_swept,
             "leftover": float(m_lo["total_leftover"]),
             "savings_rate_pct": m_rate,
             "on_budget": bool(m_tot_budget > 0 and m_sp <= m_tot_budget and (m_sp > 0 or m_inc > 0)),
@@ -1577,8 +1634,8 @@ def _evaluate_badges_for_months(
     frugal_records = 0
 
     for ms in month_stats:
-        if ms["net_cashflow"] > 0 and ms["net_cashflow"] > best_sav_amt:
-            best_sav_amt = ms["net_cashflow"]
+        if ms["allocated_to_savings"] > 0 and ms["allocated_to_savings"] > best_sav_amt:
+            best_sav_amt = ms["allocated_to_savings"]
             best_sav_amt_month = ms["month"]
             sav_amt_records += 1
         if ms["savings_rate_pct"] > 0 and ms["savings_rate_pct"] > best_sav_rate:
@@ -1619,6 +1676,7 @@ def _evaluate_badges_for_months(
     closed_months_count = len(target_months)
     best_closed_savings_rate = max((ms["savings_rate_pct"] for ms in month_stats), default=0.0)
     best_closed_leftover = max((ms["leftover"] for ms in month_stats), default=0.0)
+    best_closed_buffer_swept = max((ms["buffer_swept_to_savings"] for ms in month_stats), default=0.0)
     best_closed_inc_beat_pct = 0.0
     for ms in month_stats:
         m_lo = this_leftover if ms["month"] == ym else _compute_month_leftover_data(db, ms["month"])
@@ -1679,11 +1737,11 @@ def _evaluate_badges_for_months(
         }
 
     return [
-        # 1. Savings Rate Tiers (Top Tier = 50%!)
-        _tier_badge("saver_rate_15", "Savings Rate", 1, "Bronze", "🌱", "15% Steady Saver", "Save 15% or more of your monthly income in a closed month.", max(0.0, best_closed_savings_rate), 15.0, "pct"),
-        _tier_badge("saver_rate_25", "Savings Rate", 2, "Silver", "🌿", "25% Power Saver", "Save 25% or more of your monthly income in a closed month.", max(0.0, best_closed_savings_rate), 25.0, "pct"),
-        _tier_badge("saver_rate_35", "Savings Rate", 3, "Gold", "🌲", "35% Super Saver", "Save 35% or more of your monthly income in a closed month.", max(0.0, best_closed_savings_rate), 35.0, "pct"),
-        _tier_badge("saver_rate_50", "Savings Rate", 4, "Diamond", "💎", "50% Wealth Legend", "Save 50% or more of your monthly income in a closed month.", max(0.0, best_closed_savings_rate), 50.0, "pct"),
+        # 1. Savings Rate Tiers (Top Tier = 50% — strictly based on amount allocated to Savings!)
+        _tier_badge("saver_rate_15", "Savings Rate", 1, "Bronze", "🌱", "15% Steady Saver", "Allocate 15% or more of your monthly income to the Savings category in a closed month.", max(0.0, best_closed_savings_rate), 15.0, "pct"),
+        _tier_badge("saver_rate_25", "Savings Rate", 2, "Silver", "🌿", "25% Power Saver", "Allocate 25% or more of your monthly income to the Savings category in a closed month.", max(0.0, best_closed_savings_rate), 25.0, "pct"),
+        _tier_badge("saver_rate_35", "Savings Rate", 3, "Gold", "🌲", "35% Super Saver", "Allocate 35% or more of your monthly income to the Savings category in a closed month.", max(0.0, best_closed_savings_rate), 35.0, "pct"),
+        _tier_badge("saver_rate_50", "Savings Rate", 4, "Diamond", "💎", "50% Wealth Legend", "Allocate 50% or more of your monthly income to the Savings category in a closed month.", max(0.0, best_closed_savings_rate), 50.0, "pct"),
 
         # 2. Repeatable Record-Breaker Badges
         {
@@ -1694,7 +1752,7 @@ def _evaluate_badges_for_months(
             "emoji": "🏆",
             "icon": "award",
             "title": "New Savings Record!",
-            "criteria": "Awarded every time a closed month breaks your all-time highest dollar amount saved.",
+            "criteria": "Awarded every time a closed month breaks your all-time highest dollar amount allocated to Savings.",
             "unlocked": sav_amt_records > 0,
             "pending_unlock": False,
             "progress_current": best_sav_amt,
@@ -1789,6 +1847,13 @@ def _evaluate_badges_for_months(
         _tier_badge("surplus_500", "Surplus Stasher", 2, "Silver", "🐖", "Surplus Stasher II ($500+)", "Finish a closed month with at least $500 in unspent non-rollover budget surplus.", best_closed_leftover, 500.0, "money"),
         _tier_badge("surplus_1000", "Surplus Stasher", 3, "Gold", "🔐", "Surplus Stasher III ($1,000+)", "Finish a closed month with at least $1,000 in unspent non-rollover budget surplus.", best_closed_leftover, 1000.0, "money"),
         _tier_badge("surplus_2500", "Surplus Stasher", 4, "Diamond", "🏛️", "Vault Filler IV ($2,500+)", "Finish a closed month with at least $2,500 in unspent non-rollover budget surplus.", best_closed_leftover, 2500.0, "money"),
+
+        # 7b. Change under the cushions Tiers (Allocated Savings > Net Cash Flow — sweeping Buffer Money into Savings)
+        _tier_badge("cushion_change_any", "Change under the cushions", 1, "Bronze", "🛋️", "Change under the cushions I", "Put more into Savings than your monthly net inflow (Earned Inflow minus Expenses) in a closed month — sweeping Buffer Money into savings.", best_closed_buffer_swept, 1.0, "money", unlocked_override=bool(target_months) and best_closed_buffer_swept > 0),
+        _tier_badge("cushion_change_100", "Change under the cushions", 2, "Silver", "🪙", "Change under the cushions II ($100+)", "Put at least $100 more into Savings than your monthly net inflow in a closed month — sweeping Buffer Money into savings.", best_closed_buffer_swept, 100.0, "money"),
+        _tier_badge("cushion_change_500", "Change under the cushions", 3, "Gold", "💰", "Change under the cushions III ($500+)", "Put at least $500 more into Savings than your monthly net inflow in a closed month — sweeping Buffer Money into savings.", best_closed_buffer_swept, 500.0, "money"),
+        _tier_badge("cushion_change_1000", "Change under the cushions", 4, "Diamond", "💎", "Change under the cushions IV ($1,000+)", "Put at least $1,000 more into Savings than your monthly net inflow in a closed month — sweeping Buffer Money into savings.", best_closed_buffer_swept, 1000.0, "money"),
+        _tier_badge("cushion_change_2500", "Change under the cushions", 5, "Master", "🏦", "Change under the cushions V ($2,500+)", "Put at least $2,500 more into Savings than your monthly net inflow in a closed month — sweeping Buffer Money into savings.", best_closed_buffer_swept, 2500.0, "money"),
 
         # 8. Income Outperformer Tiers
         _tier_badge("income_beat_5", "Income Outperformer", 1, "Bronze", "📈", "Income Beat I (+5%)", "Earn at least 5% more actual income than your monthly projected income in a closed month.", best_closed_inc_beat_pct, 5.0, "pct"),
@@ -2006,11 +2071,27 @@ def _build_algorithmic_month_recap(db, ym: str) -> dict:
     this_spent = this_leftover["total_spend"]
     net_cashflow = this_leftover["net_cashflow"]
     total_leftover = this_leftover["total_leftover"]
-    savings_rate_pct = round((net_cashflow / this_income) * 100, 1) if this_income > 0 else 0.0
+    allocated_to_savings = this_leftover["allocated_to_savings"]
+    buffer_money = this_leftover["buffer_money"]
+    savings_rate_pct = this_leftover["allocated_savings_rate_pct"]
+    surplus_rate_pct = this_leftover["surplus_rate_pct"]
 
     month_budgets = _ensure_monthly_budgets_for_month(db, ym)
+    cat_type_map_init = _get_category_type_map(db)
     total_budget = round(sum(float(b["monthly_limit"]) for b in month_budgets), 2)
-    budget_utilization_pct = round((this_spent / total_budget) * 100, 1) if total_budget > 0 else 0.0
+    expense_budget = round(
+        sum(
+            float(b["monthly_limit"])
+            for b in month_budgets
+            if _resolve_category_type(b["category"], cat_type_map_init) != "savings"
+        ),
+        2,
+    )
+    budget_utilization_pct = (
+        round((this_spent / expense_budget) * 100, 1)
+        if expense_budget > 0
+        else (round((this_spent / total_budget) * 100, 1) if total_budget > 0 else 0.0)
+    )
 
     # 2. Previous Month Comparison (MoM Trend)
     prev_ym = _shift_year_month(ym, -1)
@@ -2239,10 +2320,10 @@ def _build_algorithmic_month_recap(db, ym: str) -> dict:
             "title": "The Super Savers 🚀",
             "badge": f"{savings_rate_pct:.0f}% Savings Rate",
             "tagline": "Building wealth like clockwork.",
-            "description": f"You banked {savings_rate_pct:.0f}% of your household income this month. Future you is cheering!",
+            "description": f"You allocated {savings_rate_pct:.0f}% of your household income (${allocated_to_savings:,.2f}) into Savings this month. Future you is cheering!",
             "theme_gradient": "linear-gradient(135deg, #059669 0%, #10b981 50%, #06b6d4 100%)",
         }
-    elif total_budget > 0 and this_spent <= (total_budget * 0.85):
+    elif (expense_budget or total_budget) > 0 and this_spent <= ((expense_budget or total_budget) * 0.85):
         persona = {
             "title": "The Budget Champions 🏆",
             "badge": "15%+ Under Budget",
@@ -2267,11 +2348,20 @@ def _build_algorithmic_month_recap(db, ym: str) -> dict:
             "theme_gradient": "linear-gradient(135deg, #0284c7 0%, #06b6d4 50%, #14b8a6 100%)",
         }
     elif net_cashflow > 0:
+        steady_desc = (
+            f"Allocated ${allocated_to_savings:,.2f} to Savings while keeping ${buffer_money:,.2f} in checking as Buffer Money."
+            if allocated_to_savings > 0 and buffer_money > 0
+            else (
+                f"Positive cash flow with ${buffer_money:,.2f} kept as Buffer Money (unallocated checking surplus)."
+                if buffer_money > 0
+                else "Positive cash flow and dependable progress. Another solid month in the household vault."
+            )
+        )
         persona = {
             "title": "The Steady Builders 🧱",
             "badge": "In the Green",
             "tagline": "Consistent, positive, and dependable.",
-            "description": "Positive cash flow and dependable progress. Another solid month in the household vault.",
+            "description": steady_desc,
             "theme_gradient": "linear-gradient(135deg, #0d9488 0%, #10b981 50%, #34d399 100%)",
         }
     else:
@@ -2542,7 +2632,10 @@ def _build_algorithmic_month_recap(db, ym: str) -> dict:
                 "income": this_income,
                 "spent": this_spent,
                 "net_cashflow": net_cashflow,
+                "allocated_to_savings": allocated_to_savings,
+                "buffer_money": buffer_money,
                 "savings_rate_pct": savings_rate_pct,
+                "surplus_rate_pct": surplus_rate_pct,
             },
             "trends": {
                 "mom_spend_trend": mom_spend_trend,
@@ -2574,11 +2667,23 @@ def _build_algorithmic_month_recap(db, ym: str) -> dict:
         },
         {
             "id": "savings",
-            "title": "Leftover to Savings",
+            "title": "Savings & Buffer Money",
             "badge": "Future Fuel",
+            "allocated_to_savings": allocated_to_savings,
+            "buffer_money": buffer_money,
+            "buffer_swept_to_savings": this_leftover["buffer_swept_to_savings"],
             "total_leftover": total_leftover,
+            "recommended_savings_transfer": this_leftover["recommended_savings_transfer"],
             "leftover_categories": [c for c in this_leftover["leftover_categories"] if c["leftover"] > 0],
-            "instruction": f"Transfer ${total_leftover:.2f} of non-rollover leftover into your savings account!" if total_leftover > 0 else "All non-rollover categories were fully utilized.",
+            "instruction": (
+                f"Allocated ${allocated_to_savings:.2f} to Savings (including ${this_leftover['buffer_swept_to_savings']:.2f} swept from checking Buffer Money!)."
+                if this_leftover["buffer_swept_to_savings"] > 0
+                else (
+                    f"Allocated ${allocated_to_savings:.2f} to Savings and kept ${buffer_money:.2f} as Buffer Money (unallocated checking surplus)."
+                    if allocated_to_savings > 0 or buffer_money > 0
+                    else "All monthly inflow was utilized across budget categories."
+                )
+            ),
         },
         {
             "id": "fun_facts",
@@ -2600,9 +2705,9 @@ def _build_algorithmic_month_recap(db, ym: str) -> dict:
             "key_highlights": [
                 {"label": "Income", "value": f"${this_income:,.2f}"},
                 {"label": "Spent", "value": f"${this_spent:,.2f}"},
-                {"label": "Net Cash Flow", "value": f"{'+' if net_cashflow >= 0 else ''}${net_cashflow:,.2f}"},
+                {"label": "Allocated Savings", "value": f"${allocated_to_savings:,.2f}"},
                 {"label": "Savings Rate", "value": f"{savings_rate_pct:.0f}%"},
-                {"label": "Leftover to Savings", "value": f"${total_leftover:,.2f}"},
+                {"label": "Buffer Money", "value": f"${buffer_money:,.2f}"},
                 {"label": "Top Category", "value": top_cat_name or "None"},
             ],
             "trends": [t for t in [mom_spend_trend, yoy_spend_trend, mom_income_trend] if t],
@@ -2623,10 +2728,15 @@ def _build_algorithmic_month_recap(db, ym: str) -> dict:
             "excess_income": this_leftover["excess_income"],
             "exceeded_income_projection": this_leftover["exceeded_income_projection"],
             "recommended_savings_transfer": this_leftover["recommended_savings_transfer"],
+            "allocated_to_savings": allocated_to_savings,
+            "buffer_money": buffer_money,
+            "buffer_swept_to_savings": this_leftover["buffer_swept_to_savings"],
             "total_spent": this_spent,
             "net_cashflow": net_cashflow,
             "savings_rate_pct": savings_rate_pct,
+            "surplus_rate_pct": surplus_rate_pct,
             "total_budget": total_budget,
+            "expense_budget": expense_budget,
             "budget_utilization_pct": budget_utilization_pct,
             "total_leftover": total_leftover,
         },
@@ -4246,8 +4356,9 @@ def finance_summary():
         net_spent = round(max(0.0, gross_spent - cat_returns), 2)
         limit_val = round(float(b["monthly_limit"]), 2)
         total_budget_limit += limit_val
-        total_budget_gross_spent += gross_spent
-        total_budget_spent += net_spent
+        if not is_sav_cat:
+            total_budget_gross_spent += gross_spent
+            total_budget_spent += net_spent
 
         allow_ro = bool(
             b.get("allow_rollover")
@@ -4412,13 +4523,50 @@ def finance_summary():
         ),
         2,
     )
-    total_gross_spent = round(sum(float(t["amount"]) for t in budget_month_transactions), 2)
+    allocated_savings_gross = round(
+        sum(
+            amt
+            for cat, amt in spend_by_category.items()
+            if _resolve_category_type(cat, cat_type_map_summary) == "savings"
+        ),
+        2,
+    )
+    allocated_savings_returns = round(
+        sum(
+            amt
+            for cat, amt in returns_by_cat.items()
+            if _resolve_category_type(cat, cat_type_map_summary) == "savings"
+        ),
+        2,
+    )
+    allocated_to_savings = round(max(0.0, allocated_savings_gross - allocated_savings_returns), 2)
+
+    expense_gross_sum = 0.0
+    for tx in budget_month_transactions:
+        if tx.get("is_split") and tx.get("splits"):
+            for sp in tx["splits"]:
+                sp_cat = sp.get("category") or ""
+                if _resolve_category_type(sp_cat, cat_type_map_summary) != "savings":
+                    expense_gross_sum += float(sp["amount"])
+        else:
+            tx_cat = tx.get("category") or ""
+            if _resolve_category_type(tx_cat, cat_type_map_summary) != "savings":
+                expense_gross_sum += float(tx["amount"])
+
+    total_gross_spent = round(expense_gross_sum, 2)
+    expense_returns = round(max(0.0, total_monthly_returns - allocated_savings_returns), 2)
     total_savings_spent = round(sum(float(t["amount"]) for t in savings_month_transactions), 2)
     total_cc_payments_spent = round(sum(float(t["amount"]) for t in cc_payment_transactions), 2)
-    # Net monthly spent subtracts returns AND spent_from_rollover so equilibrium is maintained
-    # and spending saved rollover never triggers overspending/savings overlap warnings on the month's budget bar
-    total_monthly_spent = round(max(0.0, total_gross_spent - total_monthly_returns - total_rollover_spent), 2)
+    # Net monthly spent subtracts expense returns AND spent_from_rollover (and excludes "Savings" category allocations)
+    # so equilibrium is maintained and allocating to Savings or spending saved rollover never triggers overspending alerts
+    total_monthly_spent = round(max(0.0, total_gross_spent - expense_returns - total_rollover_spent), 2)
     net_monthly_cashflow = round(total_monthly_income - total_monthly_spent, 2)
+    buffer_money = round(max(0.0, net_monthly_cashflow - allocated_to_savings), 2)
+    allocated_savings_rate_pct = (
+        round((allocated_to_savings / total_monthly_income) * 100, 1)
+        if total_monthly_income > 0
+        else 0.0
+    )
     unallocated_income = round(total_monthly_income - total_budget_limit, 2)
     projected_net_cashflow = round(projected_monthly_income - total_monthly_spent, 2)
     projected_unallocated_income = round(projected_monthly_income - total_budget_limit, 2)
@@ -4428,7 +4576,7 @@ def finance_summary():
         sum(
             float(b["monthly_limit"])
             for b in month_budgets
-            if "saving" in (b.get("category") or "").lower()
+            if _resolve_category_type(b.get("category") or "", cat_type_map_summary) == "savings"
         ),
         2,
     )
@@ -4565,6 +4713,10 @@ def finance_summary():
         "income_fluctuation_vs_expected": income_fluctuation_vs_expected,
         "income_fluctuation_vs_avg": income_fluctuation_vs_avg,
         "net_monthly_cashflow": net_monthly_cashflow,
+        "allocated_to_savings": allocated_to_savings,
+        "buffer_money": buffer_money,
+        "buffer_swept_to_savings": leftover_info["buffer_swept_to_savings"],
+        "allocated_savings_rate_pct": allocated_savings_rate_pct,
         "unallocated_income": unallocated_income,
         "income_entries": all_income_entries if include_all else month_income_entries,
         "accounts": accounts,
@@ -4584,6 +4736,11 @@ def finance_summary():
             "days_until_eligible": days_until_eligible,
             "notification_date": notif_date_str,
             "leftover_amount": leftover_info["total_leftover"],
+            "recommended_savings_transfer": leftover_info["recommended_savings_transfer"],
+            "allocated_to_savings": leftover_info["allocated_to_savings"],
+            "buffer_money": leftover_info["buffer_money"],
+            "buffer_swept_to_savings": leftover_info["buffer_swept_to_savings"],
+            "allocated_savings_rate_pct": leftover_info["allocated_savings_rate_pct"],
             "leftover_categories": leftover_info["leftover_categories"],
             "rollover_categories": leftover_info["rollover_categories"],
             "transferred_to_savings": bool(closed_row and closed_row["transferred_to_savings"]),
@@ -4679,16 +4836,22 @@ def month_close_status():
         },
         {
             "id": "transfer_leftover",
-            "title": f"Transfer ${leftover_info['recommended_savings_transfer']:.2f} surplus to savings",
-            "status": "completed" if transferred else "action_needed",
+            "title": f"Transfer ${leftover_info['recommended_savings_transfer']:.2f} surplus to savings (or keep buffer)",
+            "status": "completed"
+            if (transferred or leftover_info["allocated_to_savings"] > 0 or leftover_info["recommended_savings_transfer"] <= 0)
+            else "action_needed",
             "amount": leftover_info["recommended_savings_transfer"],
             "details": (
-                f"Move ${leftover_info['total_leftover']:.2f} unspent budget + ${leftover_info['excess_income']:.2f} excess income into savings!"
-                if leftover_info["excess_income"] > 0
+                f"${leftover_info['allocated_to_savings']:.2f} allocated to Savings • ${leftover_info['buffer_money']:.2f} kept as Buffer Money in checking."
+                if leftover_info["allocated_to_savings"] > 0
                 else (
-                    f"Move unspent ${leftover_info['total_leftover']:.2f} from non-rollover categories into your savings account."
-                    if leftover_info["total_leftover"] > 0
-                    else "No leftover budget surplus this month."
+                    f"Move up to ${leftover_info['total_leftover']:.2f} unspent budget + ${leftover_info['excess_income']:.2f} excess income into your Savings category (any unallocated surplus stays in checking as Buffer Money)."
+                    if leftover_info["excess_income"] > 0
+                    else (
+                        f"Move unspent ${leftover_info['total_leftover']:.2f} from non-rollover categories into your Savings category, or keep a portion in checking as Buffer Money."
+                        if leftover_info["total_leftover"] > 0
+                        else "No leftover budget surplus this month."
+                    )
                 )
             ),
         },
@@ -4737,6 +4900,12 @@ def month_close_status():
         "leftover_amount": leftover_info["total_leftover"],
         "excess_income": leftover_info["excess_income"],
         "recommended_savings_transfer": leftover_info["recommended_savings_transfer"],
+        "allocated_to_savings": leftover_info["allocated_to_savings"],
+        "buffer_money": leftover_info["buffer_money"],
+        "buffer_swept_to_savings": leftover_info["buffer_swept_to_savings"],
+        "allocated_savings_rate_pct": leftover_info["allocated_savings_rate_pct"],
+        "total_spend": leftover_info["total_spend"],
+        "net_cashflow": leftover_info["net_cashflow"],
         "projected_income": leftover_info["projected_income"],
         "total_income": leftover_info["total_income"],
         "income_vs_projected": leftover_info["income_vs_projected"],
@@ -4821,14 +4990,18 @@ def close_month():
     tasks_json = json.dumps(data.get("tasks_completed") or {})
 
     # Record closed month first so _build_algorithmic_month_recap recognizes `raw_month` as officially closed for badge unlocking
+    allocated_savings_val = round(float(leftover_info.get("allocated_to_savings") or 0.0), 2)
+    buffer_val = round(float(leftover_info.get("buffer_money") or 0.0), 2)
     db.execute(
         """
-        INSERT INTO closed_months (budget_month, closed_at, closed_by_partner_id, leftover_amount, transferred_to_savings, savings_account_id, tasks_completed, recap_data, notes)
-        VALUES (?, datetime('now'), ?, ?, ?, ?, ?, '', ?)
+        INSERT INTO closed_months (budget_month, closed_at, closed_by_partner_id, leftover_amount, allocated_savings_amount, buffer_amount, transferred_to_savings, savings_account_id, tasks_completed, recap_data, notes)
+        VALUES (?, datetime('now'), ?, ?, ?, ?, ?, ?, ?, '', ?)
         ON CONFLICT(budget_month) DO UPDATE SET
             closed_at = datetime('now'),
             closed_by_partner_id = excluded.closed_by_partner_id,
             leftover_amount = excluded.leftover_amount,
+            allocated_savings_amount = excluded.allocated_savings_amount,
+            buffer_amount = excluded.buffer_amount,
             transferred_to_savings = excluded.transferred_to_savings,
             savings_account_id = excluded.savings_account_id,
             tasks_completed = excluded.tasks_completed,
@@ -4838,6 +5011,8 @@ def close_month():
             raw_month,
             partner_id,
             round(total_leftover, 2),
+            allocated_savings_val,
+            buffer_val,
             1 if transferred else 0,
             savings_account_id,
             tasks_json,
@@ -4885,6 +5060,8 @@ def close_month():
         "budget_month": raw_month,
         "month_label": month_label,
         "leftover_amount": round(total_leftover, 2),
+        "allocated_to_savings": allocated_savings_val,
+        "buffer_money": buffer_val,
         "transferred_to_savings": transferred,
         "recap": recap_obj,
     }), 201
@@ -5129,8 +5306,9 @@ def finance_history():
             )
 
     history_list = []
+    cat_type_map_hist = _get_category_type_map(db)
     closed_months_rows = db.execute(
-        "SELECT budget_month, closed_at, leftover_amount, transferred_to_savings, recap_data FROM closed_months"
+        "SELECT budget_month, closed_at, leftover_amount, allocated_savings_amount, buffer_amount, transferred_to_savings, recap_data FROM closed_months"
     ).fetchall()
     closed_months_map = {r["budget_month"]: dict(r) for r in closed_months_rows}
 
@@ -5143,16 +5321,21 @@ def finance_history():
         m_incomes = [inc for inc in all_incomes if inc["effective_budget_month"] == ym]
 
         spend_by_cat = {}
+        expense_gross_m = 0.0
         for tx in budget_m_txs:
             if tx.get("is_split") and tx.get("splits"):
                 for sp in tx["splits"]:
                     cat = sp["category"]
                     if cat and cat.strip().lower() not in NON_BUDGET_CATEGORIES:
                         spend_by_cat[cat] = spend_by_cat.get(cat, 0.0) + float(sp["amount"])
+                    if _resolve_category_type(cat or "", cat_type_map_hist) != "savings":
+                        expense_gross_m += float(sp["amount"])
             elif not tx.get("is_split"):
                 cat = tx.get("category") or ""
                 if cat and cat.strip().lower() not in NON_BUDGET_CATEGORIES:
                     spend_by_cat[cat] = spend_by_cat.get(cat, 0.0) + float(tx["amount"])
+                if _resolve_category_type(cat, cat_type_map_hist) != "savings":
+                    expense_gross_m += float(tx["amount"])
 
         cat_returns_map = {}
         for r_inc in m_incomes:
@@ -5161,13 +5344,47 @@ def finance_history():
                 if rc:
                     cat_returns_map[rc] = cat_returns_map.get(rc, 0.0) + float(r_inc.get("amount") or 0.0)
 
+        sav_gross_m = round(
+            sum(
+                amt
+                for cat, amt in spend_by_cat.items()
+                if _resolve_category_type(cat, cat_type_map_hist) == "savings"
+            ),
+            2,
+        )
+        sav_ret_m = round(
+            sum(
+                amt
+                for cat, amt in cat_returns_map.items()
+                if _resolve_category_type(cat, cat_type_map_hist) == "savings"
+            ),
+            2,
+        )
+        allocated_to_savings_m = round(max(0.0, sav_gross_m - sav_ret_m), 2)
+
         month_ret = returns_by_month.get(ym, 0.0)
+        expense_ret_m = round(max(0.0, month_ret - sav_ret_m), 2)
         month_ro_spent = rollover_spent_by_month.get(ym, 0.0)
-        gross_spent = round(sum(float(tx["amount"]) for tx in budget_m_txs), 2)
+        gross_spent = round(expense_gross_m, 2)
         savings_spent = round(sum(float(tx["amount"]) for tx in savings_m_txs), 2)
-        total_spent = round(max(0.0, gross_spent - month_ret - month_ro_spent), 2)
+        total_spent = round(max(0.0, gross_spent - expense_ret_m - month_ro_spent), 2)
         total_limit = round(sum(float(b["monthly_limit"]) for b in m_budgets), 2)
+        expense_limit_m = round(
+            sum(
+                float(b["monthly_limit"])
+                for b in m_budgets
+                if _resolve_category_type(b["category"], cat_type_map_hist) != "savings"
+            ),
+            2,
+        )
         total_income = round(income_totals_by_month.get(ym, 0.0), 2)
+        net_cashflow_m = round(total_income - total_spent, 2)
+        buffer_money_m = round(max(0.0, net_cashflow_m - allocated_to_savings_m), 2)
+        savings_rate_pct_m = (
+            round((allocated_to_savings_m / total_income) * 100, 1)
+            if total_income > 0
+            else 0.0
+        )
         expected_income = round(expected_totals_by_month.get(ym, 0.0), 2)
         prev_ym = _shift_year_month(ym, -1)
         prev_income = round(income_totals_by_month.get(prev_ym, 0.0), 2)
@@ -5230,16 +5447,20 @@ def finance_history():
             "savings_spend_count": len(savings_m_txs),
             "total_returns": month_ret,
             "total_budget": total_limit,
+            "expense_budget": expense_limit_m,
             "total_income": total_income,
             "projected_income": projected_inc,
             "is_custom_projection": is_custom_proj,
             "expected_income": expected_income,
-            "net_cashflow": round(total_income - total_spent, 2),
+            "net_cashflow": net_cashflow_m,
+            "allocated_to_savings": allocated_to_savings_m,
+            "buffer_money": buffer_money_m,
+            "savings_rate_pct": savings_rate_pct_m,
             "income_fluctuation_delta": inc_delta,
             "income_fluctuation_pct": inc_delta_pct,
             "income_count": len(m_incomes),
-            "net_variance": round(total_limit - total_spent, 2),
-            "utilization_pct": round((total_spent / total_limit) * 100, 1) if total_limit > 0 else 0.0,
+            "net_variance": round(expense_limit_m - total_spent, 2) if expense_limit_m > 0 else round(total_limit - total_spent, 2),
+            "utilization_pct": round((total_spent / expense_limit_m) * 100, 1) if expense_limit_m > 0 else (round((total_spent / total_limit) * 100, 1) if total_limit > 0 else 0.0),
             "transaction_count": len(budget_m_txs),
             "is_closed": ym in closed_months_map,
             "closed_at": closed_months_map[ym]["closed_at"] if ym in closed_months_map else None,

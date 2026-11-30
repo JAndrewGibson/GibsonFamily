@@ -762,6 +762,7 @@ export default function App() {
               )}
               {activeTab === 'recap' && (
                 <RecapModule
+                  activePartner={activePartner}
                   onDataChanged={loadCoreState}
                   syncVersion={syncVersion}
                   pendingShareUrl={pendingShareUrl}
