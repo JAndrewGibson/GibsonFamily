@@ -77,8 +77,13 @@ CC_PAYMENT_ALIASES = {"credit card payment", "cc payment", "card payment"}
 SPLIT_CATEGORY = "Split"
 SPLIT_CATEGORY_ALIASES = {"split", "split category", "split transaction"}
 
+UNTRACKED_CATEGORY = "Untracked"
+UNTRACKED_CATEGORY_ALIASES = {"untracked", "uncategorized"}
+
 # Special status pseudo-categories that must NEVER be treated as trackable budget categories
 NON_BUDGET_CATEGORIES = SAVINGS_SPEND_ALIASES | CC_PAYMENT_ALIASES | SPLIT_CATEGORY_ALIASES
+# Pseudo-labels that still count as unbudgeted spend in totals/alerts, but must NEVER be registered as a category in category_catalog
+NON_CATALOG_CATEGORIES = NON_BUDGET_CATEGORIES | UNTRACKED_CATEGORY_ALIASES
 
 SAVINGS_SUBTYPES = {
     "savings",
@@ -580,7 +585,7 @@ def _ensure_category_in_catalog(
     color: str | None = None,
 ) -> None:
     clean = (name or "").strip()
-    if not clean or clean.lower() in NON_BUDGET_CATEGORIES:
+    if not clean or clean.lower() in NON_CATALOG_CATEGORIES:
         return
     default_rollover = 1 if is_spending_money_category(clean) else 0
     insert_rollover = default_rollover if allow_rollover is None else (1 if allow_rollover else 0)
@@ -668,7 +673,7 @@ def _sync_category_catalog(db) -> list[dict]:
         )
 
     for cat_name in discovered_names:
-        if cat_name and cat_name.lower() not in NON_BUDGET_CATEGORIES:
+        if cat_name and cat_name.lower() not in NON_CATALOG_CATEGORIES:
             default_ro = 1 if (cat_name in partner_sm_categories or is_spending_money_category(cat_name)) else 0
             db.execute(
                 """
@@ -682,8 +687,8 @@ def _sync_category_catalog(db) -> list[dict]:
                 ),
             )
 
-    # Purge any non-budget pseudo-categories that might have previously slipped into category_catalog
-    for non_b_cat in NON_BUDGET_CATEGORIES:
+    # Purge any non-budget or untracked pseudo-categories that might have previously slipped into category_catalog
+    for non_b_cat in NON_CATALOG_CATEGORIES:
         db.execute("DELETE FROM category_catalog WHERE LOWER(TRIM(name)) = ?", (non_b_cat,))
 
     # Clean up unused auto-seeded 'Gifts' row if no budgets or transactions reference it
@@ -706,7 +711,7 @@ def _sync_category_catalog(db) -> list[dict]:
         for r in db.execute(
             "SELECT * FROM category_catalog ORDER BY is_archived ASC, is_preloaded DESC, name ASC"
         ).fetchall()
-        if r["name"].strip().lower() not in NON_BUDGET_CATEGORIES
+        if r["name"].strip().lower() not in NON_CATALOG_CATEGORIES
     ]
 
 
@@ -1041,21 +1046,46 @@ def _build_category_management_payload(
         c["name"]
         for c in enriched_catalog
         if (not c["is_archived"] or c["is_tracked"])
-        and c["name"].strip().lower() not in NON_BUDGET_CATEGORIES
+        and c["name"].strip().lower() not in NON_CATALOG_CATEGORIES
     ]
 
-    # Untracked categories: active (or having spend in selected_month) but NO active budget in selected_month
+    # Untracked categories: ONLY non-archived categories that have no active budget in selected_month.
+    # Archived/deleted categories (like a deleted 'Shopping & Tech') must NEVER reappear as trackable category prompts!
     untracked_categories = [
         c
         for c in enriched_catalog
         if not c["is_tracked"]
-        and c["name"].strip().lower() not in NON_BUDGET_CATEGORIES
-        and (not c["is_archived"] or c["month_tx_count"] > 0)
+        and not c["is_archived"]
+        and c["name"].strip().lower() not in NON_CATALOG_CATEGORIES
     ]
     untracked_categories.sort(
         key=lambda c: (-c["month_spent"], -c["month_tx_count"], -c["total_tx_count"], c["name"])
     )
-    untracked_monthly_spent = round(sum(c["month_spent"] for c in untracked_categories), 2)
+
+    archived_names_lower = {
+        c["name"].strip().lower()
+        for c in enriched_catalog
+        if c["is_archived"] and not c["is_tracked"]
+    }
+    tracked_names_lower = {k.strip().lower() for k in tracked_map.keys()}
+    active_untracked_cat_names_lower = {c["name"].strip().lower() for c in untracked_categories}
+
+    # Count transactions/splits in selected_month that are explicitly "Untracked" or on an archived/deleted category
+    untracked_tx_count = 0
+    untracked_tx_spent = 0.0
+    for cat_k, sp_amt in month_spend_map.items():
+        low_k = cat_k.strip().lower()
+        if low_k in NON_BUDGET_CATEGORIES or low_k in tracked_names_lower:
+            continue
+        if low_k in UNTRACKED_CATEGORY_ALIASES or low_k in archived_names_lower or low_k not in active_untracked_cat_names_lower:
+            untracked_tx_spent += float(sp_amt or 0.0)
+            untracked_tx_count += int(month_cnt_map.get(cat_k, 0))
+
+    untracked_tx_spent = round(untracked_tx_spent, 2)
+    untracked_monthly_spent = round(
+        sum(c["month_spent"] for c in untracked_categories) + untracked_tx_spent,
+        2,
+    )
 
     return {
         "active_categories": active_categories,
@@ -1063,6 +1093,8 @@ def _build_category_management_payload(
         "untracked_categories": untracked_categories,
         "untracked_count": len(untracked_categories),
         "untracked_with_spend_count": sum(1 for c in untracked_categories if c["month_spent"] > 0),
+        "untracked_tx_count": untracked_tx_count,
+        "untracked_tx_spent": untracked_tx_spent,
         "untracked_monthly_spent": untracked_monthly_spent,
     }
 
@@ -1329,7 +1361,6 @@ def _compute_month_leftover_data(db, ym: str) -> dict:
     allocated_to_savings = round(allocated_to_savings, 2)
     net_cashflow = round(total_income - total_spend, 2)
     buffer_money = round(max(0.0, net_cashflow - allocated_to_savings), 2)
-    buffer_swept_to_savings = round(max(0.0, allocated_to_savings - max(0.0, net_cashflow)), 2)
     allocated_savings_rate_pct = (
         round((allocated_to_savings / total_income) * 100, 1)
         if total_income > 0
@@ -1350,11 +1381,25 @@ def _compute_month_leftover_data(db, ym: str) -> dict:
     excess_income = round(max(0.0, income_vs_projected), 2)
     exceeded_income_projection = bool(projected_income > 0 and income_vs_projected > 0)
     recommended_savings_transfer = round(total_leftover + excess_income, 2)
+    remaining_savings_transfer = round(max(0.0, recommended_savings_transfer - allocated_to_savings), 2)
+    savings_transfer_target_met = bool(
+        allocated_to_savings >= recommended_savings_transfer
+        and (recommended_savings_transfer > 0 or allocated_to_savings > 0)
+    )
+    cushion_excess_saved = (
+        round(max(0.0, allocated_to_savings - recommended_savings_transfer), 2)
+        if allocated_to_savings > 0
+        else 0.0
+    )
+    buffer_swept_to_savings = cushion_excess_saved
     return {
         "budget_month": ym,
         "total_leftover": round(total_leftover, 2),
         "excess_income": excess_income,
         "recommended_savings_transfer": recommended_savings_transfer,
+        "remaining_savings_transfer": remaining_savings_transfer,
+        "savings_transfer_target_met": savings_transfer_target_met,
+        "cushion_excess_saved": cushion_excess_saved,
         "allocated_to_savings": allocated_to_savings,
         "buffer_money": buffer_money,
         "buffer_swept_to_savings": buffer_swept_to_savings,
@@ -1473,10 +1518,11 @@ def _evaluate_badges_for_months(
         m_net = float(m_lo["net_cashflow"])
         m_alloc_sav = float(m_lo.get("allocated_to_savings") or 0.0)
         m_buf = float(m_lo.get("buffer_money") or 0.0)
+        m_rec_sav = float(m_lo.get("recommended_savings_transfer") or 0.0)
         m_buf_swept = float(
-            m_lo.get("buffer_swept_to_savings")
-            if "buffer_swept_to_savings" in m_lo
-            else round(max(0.0, m_alloc_sav - max(0.0, m_net)), 2)
+            m_lo.get("cushion_excess_saved")
+            if "cushion_excess_saved" in m_lo
+            else (round(max(0.0, m_alloc_sav - m_rec_sav), 2) if m_alloc_sav > 0 else 0.0)
         )
         m_rate = float(
             m_lo.get("allocated_savings_rate_pct")
@@ -1848,12 +1894,12 @@ def _evaluate_badges_for_months(
         _tier_badge("surplus_1000", "Surplus Stasher", 3, "Gold", "🔐", "Surplus Stasher III ($1,000+)", "Finish a closed month with at least $1,000 in unspent non-rollover budget surplus.", best_closed_leftover, 1000.0, "money"),
         _tier_badge("surplus_2500", "Surplus Stasher", 4, "Diamond", "🏛️", "Vault Filler IV ($2,500+)", "Finish a closed month with at least $2,500 in unspent non-rollover budget surplus.", best_closed_leftover, 2500.0, "money"),
 
-        # 7b. Change under the cushions Tiers (Allocated Savings > Net Cash Flow — sweeping Buffer Money into Savings)
-        _tier_badge("cushion_change_any", "Change under the cushions", 1, "Bronze", "🛋️", "Change under the cushions I", "Put more into Savings than your monthly net inflow (Earned Inflow minus Expenses) in a closed month — sweeping Buffer Money into savings.", best_closed_buffer_swept, 1.0, "money", unlocked_override=bool(target_months) and best_closed_buffer_swept > 0),
-        _tier_badge("cushion_change_100", "Change under the cushions", 2, "Silver", "🪙", "Change under the cushions II ($100+)", "Put at least $100 more into Savings than your monthly net inflow in a closed month — sweeping Buffer Money into savings.", best_closed_buffer_swept, 100.0, "money"),
-        _tier_badge("cushion_change_500", "Change under the cushions", 3, "Gold", "💰", "Change under the cushions III ($500+)", "Put at least $500 more into Savings than your monthly net inflow in a closed month — sweeping Buffer Money into savings.", best_closed_buffer_swept, 500.0, "money"),
-        _tier_badge("cushion_change_1000", "Change under the cushions", 4, "Diamond", "💎", "Change under the cushions IV ($1,000+)", "Put at least $1,000 more into Savings than your monthly net inflow in a closed month — sweeping Buffer Money into savings.", best_closed_buffer_swept, 1000.0, "money"),
-        _tier_badge("cushion_change_2500", "Change under the cushions", 5, "Master", "🏦", "Change under the cushions V ($2,500+)", "Put at least $2,500 more into Savings than your monthly net inflow in a closed month — sweeping Buffer Money into savings.", best_closed_buffer_swept, 2500.0, "money"),
+        # 7b. Change under the cushions Tiers (Allocated Savings > Total Recommended Savings Transfer)
+        _tier_badge("cushion_change_any", "Change under the cushions", 1, "Bronze", "🛋️", "Change under the cushions I", "Put more into Savings than your Total Recommended Savings Transfer in a closed month.", best_closed_buffer_swept, 1.0, "money", unlocked_override=bool(target_months) and best_closed_buffer_swept > 0),
+        _tier_badge("cushion_change_100", "Change under the cushions", 2, "Silver", "🪙", "Change under the cushions II ($100+)", "Put at least $100 more into Savings than your Total Recommended Savings Transfer in a closed month.", best_closed_buffer_swept, 100.0, "money"),
+        _tier_badge("cushion_change_500", "Change under the cushions", 3, "Gold", "💰", "Change under the cushions III ($500+)", "Put at least $500 more into Savings than your Total Recommended Savings Transfer in a closed month.", best_closed_buffer_swept, 500.0, "money"),
+        _tier_badge("cushion_change_1000", "Change under the cushions", 4, "Diamond", "💎", "Change under the cushions IV ($1,000+)", "Put at least $1,000 more into Savings than your Total Recommended Savings Transfer in a closed month.", best_closed_buffer_swept, 1000.0, "money"),
+        _tier_badge("cushion_change_2500", "Change under the cushions", 5, "Master", "🏦", "Change under the cushions V ($2,500+)", "Put at least $2,500 more into Savings than your Total Recommended Savings Transfer in a closed month.", best_closed_buffer_swept, 2500.0, "money"),
 
         # 8. Income Outperformer Tiers
         _tier_badge("income_beat_5", "Income Outperformer", 1, "Bronze", "📈", "Income Beat I (+5%)", "Earn at least 5% more actual income than your monthly projected income in a closed month.", best_closed_inc_beat_pct, 5.0, "pct"),
@@ -2805,12 +2851,15 @@ def _build_algorithmic_month_recap(db, ym: str) -> dict:
             "allocated_to_savings": allocated_to_savings,
             "buffer_money": buffer_money,
             "buffer_swept_to_savings": this_leftover["buffer_swept_to_savings"],
+            "cushion_excess_saved": this_leftover["cushion_excess_saved"],
             "total_leftover": total_leftover,
             "recommended_savings_transfer": this_leftover["recommended_savings_transfer"],
+            "remaining_savings_transfer": this_leftover["remaining_savings_transfer"],
+            "savings_transfer_target_met": this_leftover["savings_transfer_target_met"],
             "leftover_categories": [c for c in this_leftover["leftover_categories"] if c["leftover"] > 0],
             "instruction": (
-                f"Allocated ${allocated_to_savings:.2f} to Savings (including ${this_leftover['buffer_swept_to_savings']:.2f} swept from checking Buffer Money!)."
-                if this_leftover["buffer_swept_to_savings"] > 0
+                f"Allocated ${allocated_to_savings:.2f} to Savings (+${this_leftover['cushion_excess_saved']:.2f} above your ${this_leftover['recommended_savings_transfer']:.2f} Recommended Savings Transfer!)."
+                if this_leftover["cushion_excess_saved"] > 0
                 else (
                     f"Allocated ${allocated_to_savings:.2f} to Savings and kept ${buffer_money:.2f} as Buffer Money (unallocated checking surplus)."
                     if allocated_to_savings > 0 or buffer_money > 0
@@ -2863,6 +2912,9 @@ def _build_algorithmic_month_recap(db, ym: str) -> dict:
             "excess_income": this_leftover["excess_income"],
             "exceeded_income_projection": this_leftover["exceeded_income_projection"],
             "recommended_savings_transfer": this_leftover["recommended_savings_transfer"],
+            "remaining_savings_transfer": this_leftover["remaining_savings_transfer"],
+            "savings_transfer_target_met": this_leftover["savings_transfer_target_met"],
+            "cushion_excess_saved": this_leftover["cushion_excess_saved"],
             "allocated_to_savings": allocated_to_savings,
             "buffer_money": buffer_money,
             "buffer_swept_to_savings": this_leftover["buffer_swept_to_savings"],
@@ -3111,6 +3163,60 @@ def _notify_account_owners_for_new_tx(
         )
 
 
+def _notify_if_closed_month_settled_higher(
+    db,
+    tx_name: str,
+    authorized_amount: float | None,
+    settled_amount: float,
+    budget_month: str,
+    tx_id: int | None = None,
+    actor_partner_id: int | None = None,
+) -> bool:
+    """
+    If a pending transaction settles/resolves for a higher amount than originally authorized
+    AND its `budget_month` is already closed in `closed_months`, notify all partners to reopen the month.
+    """
+    ym = (budget_month or "").strip()[:7]
+    if len(ym) != 7 or authorized_amount is None:
+        return False
+    auth_amt = round(float(authorized_amount), 2)
+    set_amt = round(float(settled_amount), 2)
+    if set_amt <= auth_amt or set_amt <= 0:
+        return False
+
+    closed_row = db.execute(
+        "SELECT id FROM closed_months WHERE budget_month = ? LIMIT 1",
+        (ym,),
+    ).fetchone()
+    if not closed_row:
+        return False
+
+    try:
+        y, m = int(ym[:4]), int(ym[5:7])
+        month_label = date(y, m, 1).strftime("%B '%y")
+    except Exception:
+        month_label = ym
+
+    clean_name = (tx_name or "Pending Transaction").strip()
+    diff_amt = round(set_amt - auth_amt, 2)
+    partners = db.execute("SELECT id FROM partners ORDER BY id").fetchall()
+    for p in partners:
+        create_notification(
+            db,
+            recipient_partner_id=int(p["id"]),
+            actor_partner_id=actor_partner_id,
+            notif_type="reopen_closed_month",
+            title=f"Re-Open {month_label}: Charge Settled +${diff_amt:.2f} Higher",
+            message=(
+                f"\"{clean_name}\" settled for ${set_amt:.2f} (originally authorized at ${auth_amt:.2f}) "
+                f"in closed month {month_label}. Re-open {month_label} to review your budget & recap."
+            ),
+            link_tab="finance",
+            reference_id=tx_id,
+        )
+    return True
+
+
 def _extract_plaid_meta_json(tx: dict) -> str:
     """Extracts non-empty Plaid transaction metadata into a compact JSON string."""
     meta = {}
@@ -3156,6 +3262,33 @@ def _extract_plaid_meta_json(tx: dict) -> str:
     if tx.get("category") and isinstance(tx.get("category"), list):
         meta["legacy_category"] = tx.get("category")
     return json.dumps(meta) if meta else ""
+
+
+def _resolve_plaid_mapped_category(db, candidate_cat: str, budget_month: str) -> str:
+    """
+    Resolves a Plaid bank-mapped category against the household's active tracked budget categories.
+    If the category was deleted/archived (`is_archived = 1`) OR is not actively tracked in `budget_month`,
+    returns 'Untracked' so deleted/untracked categories (like 'Shopping & Tech') are never added or resurrected.
+    """
+    clean = (candidate_cat or "").strip()
+    if not clean or clean.lower() in NON_CATALOG_CATEGORIES:
+        return UNTRACKED_CATEGORY
+
+    cat_row = db.execute(
+        "SELECT name, is_archived FROM category_catalog WHERE LOWER(TRIM(name)) = ? LIMIT 1",
+        (clean.lower(),),
+    ).fetchone()
+    if cat_row and int(cat_row["is_archived"] or 0) == 1:
+        return UNTRACKED_CATEGORY
+
+    ym = (budget_month or date.today().strftime("%Y-%m")).strip()[:7]
+    month_budgets = _ensure_monthly_budgets_for_month(db, ym)
+    for b in month_budgets:
+        b_cat = (b.get("category") or "").strip()
+        if b_cat.lower() == clean.lower() and b.get("is_active", 1) and float(b.get("monthly_limit") or 0) > 0:
+            return b_cat
+
+    return UNTRACKED_CATEGORY
 
 
 def _sync_plaid_accounts_and_transactions(
@@ -3384,7 +3517,9 @@ def _sync_plaid_accounts_and_transactions(
                         "RENT_AND_UTILITIES": "Housing & Utilities",
                         "TRAVEL": "Travel & Experiences",
                     }
-                    mapped_cat = category_map.get(pfc, "Shopping & Tech")
+                    raw_mapped_cat = category_map.get(pfc, "Shopping & Tech")
+                    resolved_ret_cat = _resolve_plaid_mapped_category(db, raw_mapped_cat, tx_budget_month)
+                    mapped_cat = "" if resolved_ret_cat == UNTRACKED_CATEGORY else resolved_ret_cat
 
                     # Auto-classify inflow: Credit Card Payment, Return, Account/Savings Transfer, or Payroll
                     if is_credit_acc or any(w in name_lower for w in ["payment", "autopay", "thank you", "card payment", "bill pay"]):
@@ -3460,23 +3595,33 @@ def _sync_plaid_accounts_and_transactions(
                 "RENT_AND_UTILITIES": "Housing & Utilities",
                 "TRAVEL": "Travel & Experiences",
             }
-            mapped_cat = category_map.get(pfc, "Shopping & Tech")
+            raw_mapped_cat = category_map.get(pfc, "Shopping & Tech")
+            mapped_cat = _resolve_plaid_mapped_category(db, raw_mapped_cat, tx_budget_month)
 
             plaid_meta_json = _extract_plaid_meta_json(tx)
 
             # If this posted transaction replaces an earlier pending transaction, upgrade it in-place to preserve user's assigned category
             if pending_tx_id:
                 existing_pending_tx = db.execute(
-                    "SELECT id FROM transactions WHERE plaid_transaction_id = ?",
+                    "SELECT id, amount, authorized_amount, is_pending, budget_month, date, name, merchant_name FROM transactions WHERE plaid_transaction_id = ?",
                     (pending_tx_id,),
                 ).fetchone()
                 if existing_pending_tx:
+                    old_auth = (
+                        existing_pending_tx["authorized_amount"]
+                        if existing_pending_tx["authorized_amount"] is not None
+                        else existing_pending_tx["amount"]
+                    )
+                    was_pending = bool(existing_pending_tx["is_pending"])
+                    eff_ym = (existing_pending_tx["budget_month"] or (existing_pending_tx["date"] or tx_date)[:7]).strip()[:7]
+                    settled_name = tx.get("merchant_name") or tx.get("name") or existing_pending_tx["merchant_name"] or existing_pending_tx["name"]
                     db.execute(
                         """
                         UPDATE transactions
                         SET plaid_transaction_id = ?,
                             date = ?,
                             amount = ?,
+                            authorized_amount = COALESCE(authorized_amount, ?),
                             name = ?,
                             merchant_name = ?,
                             is_pending = ?,
@@ -3487,6 +3632,7 @@ def _sync_plaid_accounts_and_transactions(
                             tx.get("transaction_id"),
                             tx_date,
                             round(amount, 2),
+                            round(float(old_auth or amount), 2),
                             tx.get("name", "Plaid Transaction"),
                             tx.get("merchant_name") or tx.get("name"),
                             is_pending,
@@ -3494,22 +3640,32 @@ def _sync_plaid_accounts_and_transactions(
                             existing_pending_tx["id"],
                         ),
                     )
+                    if was_pending and not is_pending:
+                        _notify_if_closed_month_settled_higher(
+                            db,
+                            settled_name,
+                            old_auth,
+                            round(amount, 2),
+                            eff_ym,
+                            tx_id=existing_pending_tx["id"],
+                        )
                     imported_txs += 1
                     continue
 
             existing_plaid_tx = db.execute(
-                "SELECT id FROM transactions WHERE plaid_transaction_id = ?",
+                "SELECT id, amount, authorized_amount, is_pending, budget_month, date, name, merchant_name FROM transactions WHERE plaid_transaction_id = ?",
                 (tx.get("transaction_id"),),
             ).fetchone()
 
             cur_tx = db.execute(
                 """
                 INSERT INTO transactions
-                (account_id, plaid_transaction_id, date, budget_month, name, merchant_name, amount, category, partner_id, is_shared, notes, is_pending, plaid_meta)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, '', ?, ?)
+                (account_id, plaid_transaction_id, date, budget_month, name, merchant_name, amount, authorized_amount, category, partner_id, is_shared, notes, is_pending, plaid_meta)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, '', ?, ?)
                 ON CONFLICT(plaid_transaction_id) DO UPDATE SET
                     is_pending = excluded.is_pending,
                     amount = excluded.amount,
+                    authorized_amount = COALESCE(transactions.authorized_amount, excluded.authorized_amount),
                     date = excluded.date,
                     name = excluded.name,
                     merchant_name = excluded.merchant_name,
@@ -3523,6 +3679,7 @@ def _sync_plaid_accounts_and_transactions(
                     tx.get("name", "Plaid Transaction"),
                     tx.get("merchant_name") or tx.get("name"),
                     round(amount, 2),
+                    round(amount, 2),
                     mapped_cat,
                     partner_id,
                     is_pending,
@@ -3530,7 +3687,22 @@ def _sync_plaid_accounts_and_transactions(
                 ),
             )
             imported_txs += 1
-            if not existing_plaid_tx and local_acc_id and amount > 0:
+            if existing_plaid_tx and bool(existing_plaid_tx["is_pending"]) and not is_pending:
+                old_auth = (
+                    existing_plaid_tx["authorized_amount"]
+                    if existing_plaid_tx["authorized_amount"] is not None
+                    else existing_plaid_tx["amount"]
+                )
+                eff_ym = (existing_plaid_tx["budget_month"] or (existing_plaid_tx["date"] or tx_date)[:7]).strip()[:7]
+                _notify_if_closed_month_settled_higher(
+                    db,
+                    tx.get("merchant_name") or tx.get("name") or existing_plaid_tx["name"],
+                    old_auth,
+                    round(amount, 2),
+                    eff_ym,
+                    tx_id=existing_plaid_tx["id"],
+                )
+            elif not existing_plaid_tx and local_acc_id and amount > 0:
                 cutoff_recent = (date.today() - timedelta(days=14)).isoformat()
                 if tx_date >= cutoff_recent:
                     _notify_account_owners_for_new_tx(
@@ -3557,6 +3729,10 @@ def _sync_plaid_accounts_and_transactions(
                 or date.today().isoformat()
             )
             m_plaid_meta = _extract_plaid_meta_json(mtx)
+            prev_mod_tx = db.execute(
+                "SELECT id, amount, authorized_amount, is_pending, budget_month, date, name, merchant_name FROM transactions WHERE plaid_transaction_id = ?",
+                (m_plaid_id,),
+            ).fetchone()
             db.execute(
                 """
                 UPDATE transactions
@@ -3578,6 +3754,21 @@ def _sync_plaid_accounts_and_transactions(
                     m_plaid_id,
                 ),
             )
+            if prev_mod_tx and bool(prev_mod_tx["is_pending"]) and not m_pending and m_amt > 0:
+                old_auth = (
+                    prev_mod_tx["authorized_amount"]
+                    if prev_mod_tx["authorized_amount"] is not None
+                    else prev_mod_tx["amount"]
+                )
+                eff_ym = (prev_mod_tx["budget_month"] or (prev_mod_tx["date"] or m_date)[:7]).strip()[:7]
+                _notify_if_closed_month_settled_higher(
+                    db,
+                    mtx.get("merchant_name") or mtx.get("name") or prev_mod_tx["merchant_name"] or prev_mod_tx["name"],
+                    old_auth,
+                    round(m_amt, 2),
+                    eff_ym,
+                    tx_id=prev_mod_tx["id"],
+                )
             db.execute(
                 """
                 UPDATE income_entries
@@ -4830,6 +5021,8 @@ def finance_summary():
         "untracked_categories": cat_mgmt["untracked_categories"],
         "untracked_count": cat_mgmt["untracked_count"],
         "untracked_with_spend_count": cat_mgmt["untracked_with_spend_count"],
+        "untracked_tx_count": cat_mgmt["untracked_tx_count"],
+        "untracked_tx_spent": cat_mgmt["untracked_tx_spent"],
         "untracked_monthly_spent": cat_mgmt["untracked_monthly_spent"],
         "net_cash": round(total_cash, 2),
         "credit_balance": round(total_credit_used, 2),
@@ -4910,6 +5103,9 @@ def finance_summary():
             "notification_date": notif_date_str,
             "leftover_amount": leftover_info["total_leftover"],
             "recommended_savings_transfer": leftover_info["recommended_savings_transfer"],
+            "remaining_savings_transfer": leftover_info["remaining_savings_transfer"],
+            "savings_transfer_target_met": leftover_info["savings_transfer_target_met"],
+            "cushion_excess_saved": leftover_info["cushion_excess_saved"],
             "allocated_to_savings": leftover_info["allocated_to_savings"],
             "buffer_money": leftover_info["buffer_money"],
             "buffer_swept_to_savings": leftover_info["buffer_swept_to_savings"],
@@ -4992,13 +5188,23 @@ def month_close_status():
     is_closed = bool(closed_row)
     transferred = bool(closed_row and closed_row["transferred_to_savings"])
 
+    rem_transfer = leftover_info["remaining_savings_transfer"]
+    target_met = leftover_info["savings_transfer_target_met"]
+    cushion_extra = leftover_info["cushion_excess_saved"]
+    rec_transfer = leftover_info["recommended_savings_transfer"]
+    alloc_sav = leftover_info["allocated_to_savings"]
+
     tasks = [
         {
             "id": "pending_txs",
-            "title": "Review & settle pending transactions",
-            "status": "completed" if pending_count == 0 else "action_needed",
+            "title": "Pending bank transactions",
+            "status": "completed" if pending_count == 0 else "info",
             "count": pending_count,
-            "details": "All transactions have posted to your accounts." if pending_count == 0 else f"{pending_count} pending transaction(s) await bank settlement.",
+            "details": (
+                "All transactions have posted to your accounts."
+                if pending_count == 0
+                else f"{pending_count} pending transaction(s) await bank settlement — you can close now; we'll notify you to reopen if any settle higher than authorized."
+            ),
         },
         {
             "id": "untracked_spending",
@@ -5009,21 +5215,37 @@ def month_close_status():
         },
         {
             "id": "transfer_leftover",
-            "title": f"Transfer ${leftover_info['recommended_savings_transfer']:.2f} surplus to savings (or keep buffer)",
-            "status": "completed"
-            if (transferred or leftover_info["allocated_to_savings"] > 0 or leftover_info["recommended_savings_transfer"] <= 0)
-            else "action_needed",
-            "amount": leftover_info["recommended_savings_transfer"],
-            "details": (
-                f"${leftover_info['allocated_to_savings']:.2f} allocated to Savings • ${leftover_info['buffer_money']:.2f} kept as Buffer Money in checking."
-                if leftover_info["allocated_to_savings"] > 0
+            "title": (
+                f"Savings transfer target met (${alloc_sav:.2f} allocated)"
+                if (target_met and alloc_sav > 0)
                 else (
-                    f"Move up to ${leftover_info['total_leftover']:.2f} unspent budget + ${leftover_info['excess_income']:.2f} excess income into your Savings category (any unallocated surplus stays in checking as Buffer Money)."
-                    if leftover_info["excess_income"] > 0
+                    f"Transfer remaining ${rem_transfer:.2f} surplus to savings (or keep buffer)"
+                    if (rem_transfer > 0 and alloc_sav > 0)
+                    else f"Transfer ${rem_transfer:.2f} surplus to savings (or keep buffer)"
+                )
+            ),
+            "status": "completed"
+            if (transferred or target_met or rem_transfer <= 0)
+            else "action_needed",
+            "amount": rem_transfer,
+            "details": (
+                f"You already allocated ${alloc_sav:.2f} to Savings (exceeding the ${rec_transfer:.2f} recommended transfer by +${cushion_extra:.2f} — unlocking Change under the cushions!)."
+                if cushion_extra > 0
+                else (
+                    f"You met your ${rec_transfer:.2f} recommended savings transfer (${alloc_sav:.2f} allocated to Savings • ${leftover_info['buffer_money']:.2f} kept as Buffer Money)."
+                    if (target_met and alloc_sav > 0)
                     else (
-                        f"Move unspent ${leftover_info['total_leftover']:.2f} from non-rollover categories into your Savings category, or keep a portion in checking as Buffer Money."
-                        if leftover_info["total_leftover"] > 0
-                        else "No leftover budget surplus this month."
+                        f"${alloc_sav:.2f} allocated so far toward ${rec_transfer:.2f} recommended transfer (${rem_transfer:.2f} remaining, or keep in checking as Buffer Money)."
+                        if alloc_sav > 0
+                        else (
+                            f"Move up to ${leftover_info['total_leftover']:.2f} unspent budget + ${leftover_info['excess_income']:.2f} excess income into your Savings category (any unallocated surplus stays in checking as Buffer Money)."
+                            if leftover_info["excess_income"] > 0
+                            else (
+                                f"Move unspent ${leftover_info['total_leftover']:.2f} from non-rollover categories into your Savings category, or keep a portion in checking as Buffer Money."
+                                if leftover_info["total_leftover"] > 0
+                                else "No leftover budget surplus this month."
+                            )
+                        )
                     )
                 )
             ),
@@ -5073,6 +5295,9 @@ def month_close_status():
         "leftover_amount": leftover_info["total_leftover"],
         "excess_income": leftover_info["excess_income"],
         "recommended_savings_transfer": leftover_info["recommended_savings_transfer"],
+        "remaining_savings_transfer": leftover_info["remaining_savings_transfer"],
+        "savings_transfer_target_met": leftover_info["savings_transfer_target_met"],
+        "cushion_excess_saved": leftover_info["cushion_excess_saved"],
         "allocated_to_savings": leftover_info["allocated_to_savings"],
         "buffer_money": leftover_info["buffer_money"],
         "buffer_swept_to_savings": leftover_info["buffer_swept_to_savings"],
@@ -6116,8 +6341,8 @@ def create_transaction():
         _ensure_category_in_catalog(db, category, is_preloaded=1 if category in DEFAULT_CATEGORIES else 0, unarchive=True)
     cur = db.execute(
         """
-        INSERT INTO transactions (account_id, savings_account_id, date, budget_month, name, merchant_name, amount, category, partner_id, is_shared, notes, is_pending, is_savings_spend, is_cc_payment, is_split, is_gift, gift_reveal_date, gift_buyer_partner_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO transactions (account_id, savings_account_id, date, budget_month, name, merchant_name, amount, authorized_amount, category, partner_id, is_shared, notes, is_pending, is_savings_spend, is_cc_payment, is_split, is_gift, gift_reveal_date, gift_buyer_partner_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             int(account_id) if account_id else None,
@@ -6126,6 +6351,7 @@ def create_transaction():
             budget_month,
             name,
             data.get("merchant_name") or name,
+            round(amount, 2),
             round(amount, 2),
             category,
             int(partner_id) if partner_id else None,
@@ -6142,7 +6368,7 @@ def create_transaction():
     )
     new_id = cur.lastrowid
     db.commit()
-    if account_id and category.lower() in ("general", "uncategorized", "") and not is_savings_spend and not is_cc_payment:
+    if account_id and category.lower() in ("general", "uncategorized", "untracked", "") and not is_savings_spend and not is_cc_payment:
         actor = getattr(g, "current_partner", None)
         _notify_account_owners_for_new_tx(
             db,
@@ -6287,6 +6513,13 @@ def update_transaction(tx_id: int):
         new_savings_account_id = existing["savings_account_id"]
 
     new_is_pending = (1 if data["is_pending"] else 0) if "is_pending" in data else existing["is_pending"]
+    if "amount" in data and data["amount"] is not None:
+        try:
+            new_amount = round(float(data["amount"]), 2)
+        except (ValueError, TypeError):
+            new_amount = round(float(existing["amount"]), 2)
+    else:
+        new_amount = round(float(existing["amount"]), 2)
 
     # 4. Gift Surprise Handling (works seamlessly with both regular categories AND Spent from Savings)
     actor = getattr(g, "current_partner", None)
@@ -6327,7 +6560,7 @@ def update_transaction(tx_id: int):
     db.execute(
         """
         UPDATE transactions
-        SET category = ?, budget_month = ?, notes = ?, name = ?, account_id = ?, savings_account_id = ?, is_pending = ?, is_savings_spend = ?, is_cc_payment = ?, is_split = ?, is_gift = ?, gift_reveal_date = ?, gift_buyer_partner_id = ?
+        SET category = ?, budget_month = ?, notes = ?, name = ?, amount = ?, account_id = ?, savings_account_id = ?, is_pending = ?, is_savings_spend = ?, is_cc_payment = ?, is_split = ?, is_gift = ?, gift_reveal_date = ?, gift_buyer_partner_id = ?
         WHERE id = ?
         """,
         (
@@ -6335,6 +6568,7 @@ def update_transaction(tx_id: int):
             new_budget_month,
             new_notes,
             new_name,
+            new_amount,
             new_account_id,
             new_savings_account_id,
             new_is_pending,
@@ -6347,6 +6581,21 @@ def update_transaction(tx_id: int):
             tx_id,
         ),
     )
+    if bool(existing["is_pending"]) and not new_is_pending:
+        old_auth = (
+            existing["authorized_amount"]
+            if "authorized_amount" in existing.keys() and existing["authorized_amount"] is not None
+            else existing["amount"]
+        )
+        _notify_if_closed_month_settled_higher(
+            db,
+            existing["merchant_name"] or new_name,
+            old_auth,
+            new_amount,
+            new_budget_month,
+            tx_id=tx_id,
+            actor_partner_id=actor["id"] if actor else None,
+        )
     db.commit()
 
     updated = dict(
@@ -6901,6 +7150,17 @@ def delete_or_archive_category():
         db.execute("UPDATE transaction_splits SET category = ? WHERE category = ?", (reassign_to, name))
         db.execute("UPDATE purchase_requests SET category = ? WHERE category = ?", (reassign_to, name))
         db.execute("UPDATE future_purchases SET category = ? WHERE category = ?", (reassign_to, name))
+    else:
+        # Mark active/future-month transactions using this deleted category as 'Untracked' so the deleted category isn't shown as trackable
+        db.execute(
+            """
+            UPDATE transactions
+            SET category = ?
+            WHERE category = ?
+              AND COALESCE(NULLIF(budget_month, ''), substr(date, 1, 7)) >= ?
+            """,
+            (UNTRACKED_CATEGORY, name, target_month),
+        )
 
     # Remove from base budgets and deactivate in monthly_budgets from target_month onward
     db.execute("DELETE FROM budgets WHERE category = ?", (name,))
@@ -6909,22 +7169,15 @@ def delete_or_archive_category():
         (name, target_month),
     )
 
-    cat_row = db.execute("SELECT * FROM category_catalog WHERE name = ?", (name,)).fetchone()
-    remaining_tx = db.execute(
-        "SELECT COUNT(*) AS cnt FROM transactions WHERE category = ?", (name,)
-    ).fetchone()["cnt"]
-
-    if (cat_row and cat_row["is_preloaded"]) or remaining_tx > 0:
-        db.execute(
-            """
-            INSERT INTO category_catalog (name, is_preloaded, is_archived, color)
-            VALUES (?, ?, 1, '#6366f1')
-            ON CONFLICT(name) DO UPDATE SET is_archived = 1
-            """,
-            (name, 1 if name in DEFAULT_CATEGORIES else 0),
-        )
-    else:
-        db.execute("DELETE FROM category_catalog WHERE name = ?", (name,))
+    # Always archive in category_catalog so neither Plaid sync nor catalog discovery resurrects this deleted category
+    db.execute(
+        """
+        INSERT INTO category_catalog (name, is_preloaded, is_archived, color)
+        VALUES (?, ?, 1, '#6366f1')
+        ON CONFLICT(name) DO UPDATE SET is_archived = 1
+        """,
+        (name, 1 if name in DEFAULT_CATEGORIES else 0),
+    )
 
     db.commit()
     return jsonify({"deleted": True, "name": name, "reassigned_to": reassign_to or None})

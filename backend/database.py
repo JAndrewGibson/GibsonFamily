@@ -142,6 +142,7 @@ CREATE TABLE IF NOT EXISTS transactions (
     name TEXT NOT NULL,
     merchant_name TEXT,
     amount REAL NOT NULL,
+    authorized_amount REAL,
     category TEXT NOT NULL DEFAULT 'General',
     partner_id INTEGER,
     is_shared INTEGER NOT NULL DEFAULT 1,
@@ -856,6 +857,11 @@ def _ensure_schema_migrations(db: sqlite3.Connection) -> None:
         db.execute("ALTER TABLE closed_months ADD COLUMN allocated_savings_amount REAL NOT NULL DEFAULT 0.0")
     if "buffer_amount" not in cm_cols:
         db.execute("ALTER TABLE closed_months ADD COLUMN buffer_amount REAL NOT NULL DEFAULT 0.0")
+
+    tx_cols_check = [r["name"] for r in db.execute("PRAGMA table_info(transactions)").fetchall()]
+    if "authorized_amount" not in tx_cols_check:
+        db.execute("ALTER TABLE transactions ADD COLUMN authorized_amount REAL")
+        db.execute("UPDATE transactions SET authorized_amount = amount WHERE authorized_amount IS NULL")
 
     db.execute(
         """

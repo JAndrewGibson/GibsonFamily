@@ -3493,7 +3493,7 @@ def test_allocated_savings_vs_buffer_money_on_close_recap_and_badges(client):
     )
     assert inc.status_code == 201
 
-    # Log $800 in Groceries (leaving $200 non-rollover leftover) and $500 in "Savings"
+    # Log $800 in Groceries (leaving $200 non-rollover leftover) and $150 in "Savings"
     t1 = client.post(
         "/api/finance/transactions",
         headers=headers,
@@ -3504,19 +3504,21 @@ def test_allocated_savings_vs_buffer_money_on_close_recap_and_badges(client):
     t2 = client.post(
         "/api/finance/transactions",
         headers=headers,
-        json={"name": "HYSA Monthly Allocation", "amount": 500.0, "date": "2026-11-20", "category": "Savings"},
+        json={"name": "HYSA Monthly Allocation", "amount": 150.0, "date": "2026-11-20", "category": "Savings"},
     )
     assert t2.status_code == 201
 
-    # Summary: total_monthly_spent excludes Savings ($800), allocated_to_savings is $500 (10%),
-    # net_cashflow is $4,200, and buffer_money is $3,700 ($4,200 - $500).
+    # Summary: total_monthly_spent excludes Savings ($800), allocated_to_savings is $150 (3%),
+    # net_cashflow is $4,200, and buffer_money is $4,050 ($4,200 - $150).
+    # Recommended savings transfer is $200 (Groceries leftover) -> $50 remaining transfer!
     summary = client.get("/api/finance/summary?month=2026-11", headers=headers).get_json()
     assert summary["total_monthly_spent"] == 800.0
-    assert summary["allocated_to_savings"] == 500.0
-    assert summary["allocated_savings_rate_pct"] == 10.0
-    assert summary["buffer_money"] == 3700.0
-    # Leftover transfer prompt remains intact!
-    assert summary["month_close"]["leftover_amount"] >= 200.0
+    assert summary["allocated_to_savings"] == 150.0
+    assert summary["allocated_savings_rate_pct"] == 3.0
+    assert summary["buffer_money"] == 4050.0
+    assert summary["month_close"]["recommended_savings_transfer"] == 200.0
+    assert summary["month_close"]["remaining_savings_transfer"] == 50.0
+    assert summary["month_close"]["savings_transfer_target_met"] is False
 
     # Close 2026-11 and inspect Recap & Badges
     close_res = client.post(
@@ -3526,16 +3528,16 @@ def test_allocated_savings_vs_buffer_money_on_close_recap_and_badges(client):
     )
     assert close_res.status_code in (200, 201)
     closed_data = close_res.get_json()
-    assert closed_data["allocated_to_savings"] == 500.0
-    assert closed_data["buffer_money"] == 3700.0
+    assert closed_data["allocated_to_savings"] == 150.0
+    assert closed_data["buffer_money"] == 4050.0
 
     recap = client.get("/api/finance/month-recap?month=2026-11", headers=headers).get_json()
-    assert recap["overview"]["allocated_to_savings"] == 500.0
-    assert recap["overview"]["savings_rate_pct"] == 10.0
-    assert recap["overview"]["buffer_money"] == 3700.0
+    assert recap["overview"]["allocated_to_savings"] == 150.0
+    assert recap["overview"]["savings_rate_pct"] == 3.0
+    assert recap["overview"]["buffer_money"] == 4050.0
 
-    # Because only 10% ($500 / $5,000) was allocated to Savings, saver_rate_15 & saver_rate_50 must NOT unlock
-    # despite having 84% raw unspent inflow! And cushion_change_* must NOT unlock since $500 <= $4,200 net_cashflow.
+    # Because only 3% ($150 / $5,000) was allocated to Savings, saver_rate_15 & saver_rate_50 must NOT unlock,
+    # AND cushion_change_* must NOT unlock since $150 <= $200 Total Recommended Savings Transfer.
     badges_by_id = {b["id"]: b for b in recap["badge_showroom"]}
     assert badges_by_id["saver_rate_15"]["unlocked"] is False
     assert badges_by_id["saver_rate_50"]["unlocked"] is False
@@ -3546,34 +3548,48 @@ def test_allocated_savings_vs_buffer_money_on_close_recap_and_badges(client):
     hist = client.get("/api/finance/history", headers=headers).get_json()["history"]
     nov = next(h for h in hist if h["budget_month"] == "2026-11")
     assert nov["total_spent"] == 800.0
-    assert nov["allocated_to_savings"] == 500.0
-    assert nov["buffer_money"] == 3700.0
-    assert nov["savings_rate_pct"] == 10.0
+    assert nov["allocated_to_savings"] == 150.0
+    assert nov["buffer_money"] == 4050.0
+    assert nov["savings_rate_pct"] == 3.0
 
-    # Now in 2026-12: Earned Inflow = $4,000, Groceries Spent = $3,000 -> Net Cash Flow = $1,000.
-    # Allocate $1,650 to "Savings" -> sweeps $650 of prior Buffer Money into Savings!
+    # Now in 2026-12: Projected income from Nov = $5,000. Actual income = $8,092.37 (+$3,092.37 excess income).
+    # Groceries limit = $1,000, spent = $500 -> $500 non-rollover leftover.
+    # Total Recommended Savings Transfer = $500 + $3,092.37 = $3,592.37.
+    # Allocate $4,100.00 to "Savings" -> +$507.63 above Total Recommended Savings Transfer!
     client.post(
         "/api/finance/income",
         headers=headers,
-        json={"source_name": "Paycheck Dec", "amount": 4000.0, "income_type": "payroll", "date": "2026-12-15"},
+        json={"source_name": "Paycheck Dec", "amount": 8092.37, "income_type": "payroll", "date": "2026-12-15"},
     )
     client.post(
         "/api/finance/transactions",
         headers=headers,
-        json={"name": "December Expenses", "amount": 3000.0, "date": "2026-12-16", "category": "Groceries"},
+        json={"name": "December Expenses", "amount": 500.0, "date": "2026-12-16", "category": "Groceries"},
     )
     client.post(
         "/api/finance/transactions",
         headers=headers,
-        json={"name": "HYSA Buffer Sweep", "amount": 1650.0, "date": "2026-12-20", "category": "Savings"},
+        json={"name": "HYSA Savings Transfer", "amount": 4100.0, "date": "2026-12-20", "category": "Savings"},
     )
+
+    # Verify Month-Close Status: target ($3,592.37) is met ($4,100 allocated), remaining_savings_transfer == 0,
+    # and the transfer_leftover task is already completed!
+    mc_dec = client.get("/api/finance/month-close-status?month=2026-12", headers=headers).get_json()
+    assert mc_dec["recommended_savings_transfer"] == 3592.37
+    assert mc_dec["allocated_to_savings"] == 4100.0
+    assert mc_dec["remaining_savings_transfer"] == 0.0
+    assert mc_dec["savings_transfer_target_met"] is True
+    assert mc_dec["cushion_excess_saved"] == 507.63
+    transfer_task = next(t for t in mc_dec["tasks"] if t["id"] == "transfer_leftover")
+    assert transfer_task["status"] == "completed"
+    assert transfer_task["amount"] == 0.0
 
     # Preview before closing 2026-12: pending_unlock is True for Tiers I, II ($100+), and III ($500+), False for IV ($1,000+)
     dec_preview = client.get("/api/finance/month-recap?month=2026-12", headers=headers).get_json()
-    assert dec_preview["overview"]["net_cashflow"] == 1000.0
-    assert dec_preview["overview"]["allocated_to_savings"] == 1650.0
-    assert dec_preview["overview"]["buffer_money"] == 0.0
-    assert dec_preview["overview"]["buffer_swept_to_savings"] == 650.0
+    assert dec_preview["overview"]["allocated_to_savings"] == 4100.0
+    assert dec_preview["overview"]["recommended_savings_transfer"] == 3592.37
+    assert dec_preview["overview"]["cushion_excess_saved"] == 507.63
+    assert dec_preview["overview"]["buffer_swept_to_savings"] == 507.63
     prev_badges = {b["id"]: b for b in dec_preview["badge_showroom"]}
     assert prev_badges["cushion_change_any"]["pending_unlock"] is True
     assert prev_badges["cushion_change_100"]["pending_unlock"] is True
@@ -3584,7 +3600,7 @@ def test_allocated_savings_vs_buffer_money_on_close_recap_and_badges(client):
     close_dec = client.post(
         "/api/finance/close-month",
         headers=headers,
-        json={"month": "2026-12", "notes": "Swept $650 buffer into savings"},
+        json={"month": "2026-12", "notes": "Exceeded recommended savings transfer by $507.63"},
     )
     assert close_dec.status_code in (200, 201)
     dec_recap = client.get("/api/finance/month-recap?month=2026-12", headers=headers).get_json()
@@ -3719,6 +3735,199 @@ def test_recap_runner_ups_prior_rollover_elapsed_nospend_and_monthly_badges(clie
     fut_preview = client.get("/api/finance/month-recap?month=2099-05", headers=headers).get_json()
     assert fut_preview["fun_facts"]["no_spend_days_count"] == 0
     assert fut_preview["fun_facts"]["longest_no_spend_streak"] == 0
+
+
+def test_pending_month_close_reopen_notification_and_plaid_deleted_category_untracked(app_instance, client):
+    """
+    Verifies:
+    1. Month can be closed while transactions are pending (`pending_txs` status == 'info', non-blocking).
+    2. When a pending transaction in a closed month settles at the SAME or LOWER amount, NO reopen notification is sent.
+    3. When a pending transaction in a closed month settles at a HIGHER amount (via Plaid sync OR manual update),
+       a `reopen_closed_month` notification is sent to partners.
+    4. Deleting a pre-loaded category like 'Shopping & Tech' keeps it permanently archived on subsequent Plaid syncs:
+       Plaid transactions map to 'Untracked' instead of re-adding 'Shopping & Tech', while still triggering untracked spend alerts.
+    """
+    from unittest.mock import MagicMock, patch
+    from backend.database import get_db
+    from backend.modules.finance import _sync_plaid_accounts_and_transactions
+
+    p_res = client.post(
+        "/api/auth/partners",
+        json={
+            "household_name": "Gibson",
+            "starting_budget_month": "2026-11",
+            "partners": [
+                {"name": "Alex", "email": "alex.pend@gibson.local", "password": "ValidPassword123!"},
+                {"name": "Jordan", "email": "jordan.pend@gibson.local", "password": "ValidPassword123!"},
+            ],
+        },
+    )
+    assert p_res.status_code == 201
+    headers = {"Authorization": f"Bearer {p_res.get_json()['token']}"}
+
+    # Track 'Groceries & Dining' ($800), and delete 'Shopping & Tech' so it should NEVER return on Plaid sync!
+    client.post(
+        "/api/finance/budgets",
+        headers=headers,
+        json={"month": "2026-11", "category": "Groceries & Dining", "monthly_limit": 800.0},
+    )
+    del_shop = client.delete(
+        "/api/finance/categories",
+        headers=headers,
+        json={"name": "Shopping & Tech", "month": "2026-11"},
+    )
+    assert del_shop.status_code == 200
+
+    with app_instance.app_context():
+        db = get_db()
+        db.execute(
+            """
+            INSERT INTO accounts (plaid_account_id, name, type, subtype, mask, balance_current, institution_name, owner_scope)
+            VALUES ('plaid_acc_reopen_1', 'Joint Visa', 'credit', 'credit card', '5544', 200.0, 'Chase', 'shared')
+            """
+        )
+        db.commit()
+
+        # Sync 2 pending Plaid charges in 2026-11:
+        # 1) Best Buy ($100 pending, GENERAL_MERCHANDISE -> would have been 'Shopping & Tech', must become 'Untracked'!)
+        # 2) Bistro Dinner ($50 pending, FOOD_AND_DRINK -> tracked 'Groceries & Dining', will settle higher with tip at $62!)
+        mock_initial = {
+            "accounts": [
+                {
+                    "account_id": "plaid_acc_reopen_1",
+                    "name": "Joint Visa",
+                    "type": "credit",
+                    "subtype": "credit card",
+                    "mask": "5544",
+                    "balances": {"current": 200.0},
+                }
+            ],
+            "added": [
+                {
+                    "account_id": "plaid_acc_reopen_1",
+                    "transaction_id": "plaid_pend_bestbuy",
+                    "date": "2026-11-26",
+                    "name": "Best Buy #402",
+                    "amount": 100.00,
+                    "pending": True,
+                    "personal_finance_category": {"primary": "GENERAL_MERCHANDISE"},
+                },
+                {
+                    "account_id": "plaid_acc_reopen_1",
+                    "transaction_id": "plaid_pend_bistro",
+                    "date": "2026-11-28",
+                    "name": "Neighborhood Bistro",
+                    "amount": 50.00,
+                    "pending": True,
+                    "personal_finance_category": {"primary": "FOOD_AND_DRINK"},
+                },
+            ],
+            "modified": [],
+            "removed": [],
+        }
+
+        with patch("backend.modules.finance.requests.post") as mock_post:
+            def _se1(url, **kwargs):
+                r = MagicMock()
+                r.status_code = 200
+                r.json.return_value = {"accounts": mock_initial["accounts"]} if "accounts/get" in url else mock_initial
+                return r
+
+            mock_post.side_effect = _se1
+            _sync_plaid_accounts_and_transactions("tok_reopen", "Chase", 1, "item_reopen")
+
+    # Verify 'Shopping & Tech' was NOT resurrected and Best Buy was marked 'Untracked'!
+    nov_sum = client.get("/api/finance/summary?month=2026-11", headers=headers).get_json()
+    assert "Shopping & Tech" not in nov_sum["all_categories"]
+    assert not any(c["name"] == "Shopping & Tech" for c in nov_sum["untracked_categories"])
+    assert not any(c["name"] == "Untracked" for c in nov_sum["categories_catalog"])
+
+    bb_tx = next(t for t in nov_sum["transactions"] if "Best Buy" in t["name"])
+    bistro_tx = next(t for t in nov_sum["transactions"] if "Bistro" in t["name"])
+    assert bb_tx["category"] == "Untracked"
+    assert bb_tx["is_category_tracked"] is False
+    assert nov_sum["untracked_tx_count"] >= 1
+    assert nov_sum["untracked_monthly_spent"] >= 100.00
+    assert bistro_tx["category"] == "Groceries & Dining"
+    assert bistro_tx["is_category_tracked"] is True
+
+    # Month-close status shows pending_txs as 'info' (non-blocking), allowing month close!
+    mc_status = client.get("/api/finance/month-close-status?month=2026-11", headers=headers).get_json()
+    pend_task = next(t for t in mc_status["tasks"] if t["id"] == "pending_txs")
+    assert pend_task["status"] == "info"
+    assert pend_task["count"] == 2
+
+    close_res = client.post("/api/finance/close-month", headers=headers, json={"month": "2026-11"})
+    assert close_res.status_code in (200, 201)
+
+    # Settle Best Buy at the EXACT SAME $100.00 -> NO reopen_closed_month notification!
+    with app_instance.app_context():
+        mock_settle_same = {
+            "accounts": mock_initial["accounts"],
+            "added": [
+                {
+                    "account_id": "plaid_acc_reopen_1",
+                    "transaction_id": "plaid_post_bestbuy",
+                    "pending_transaction_id": "plaid_pend_bestbuy",
+                    "date": "2026-11-29",
+                    "name": "Best Buy #402",
+                    "amount": 100.00,
+                    "pending": False,
+                    "personal_finance_category": {"primary": "GENERAL_MERCHANDISE"},
+                }
+            ],
+            "modified": [],
+            "removed": [],
+        }
+        with patch("backend.modules.finance.requests.post") as mock_post:
+            def _se2(url, **kwargs):
+                r = MagicMock()
+                r.status_code = 200
+                r.json.return_value = {"accounts": mock_settle_same["accounts"]} if "accounts/get" in url else mock_settle_same
+                return r
+
+            mock_post.side_effect = _se2
+            _sync_plaid_accounts_and_transactions("tok_reopen", "Chase", 1, "item_reopen")
+
+    notifs_after_same = client.get("/api/notifications", headers=headers).get_json()["notifications"]
+    assert not any(n["notif_type"] == "reopen_closed_month" for n in notifs_after_same)
+
+    # Now Neighborhood Bistro settles HIGHER ($62.50 vs $50.00 authorized) -> MUST trigger reopen_closed_month notification!
+    with app_instance.app_context():
+        mock_settle_higher = {
+            "accounts": mock_initial["accounts"],
+            "added": [
+                {
+                    "account_id": "plaid_acc_reopen_1",
+                    "transaction_id": "plaid_post_bistro",
+                    "pending_transaction_id": "plaid_pend_bistro",
+                    "date": "2026-11-30",
+                    "name": "Neighborhood Bistro",
+                    "amount": 62.50,
+                    "pending": False,
+                    "personal_finance_category": {"primary": "FOOD_AND_DRINK"},
+                }
+            ],
+            "modified": [],
+            "removed": [],
+        }
+        with patch("backend.modules.finance.requests.post") as mock_post:
+            def _se3(url, **kwargs):
+                r = MagicMock()
+                r.status_code = 200
+                r.json.return_value = {"accounts": mock_settle_higher["accounts"]} if "accounts/get" in url else mock_settle_higher
+                return r
+
+            mock_post.side_effect = _se3
+            _sync_plaid_accounts_and_transactions("tok_reopen", "Chase", 1, "item_reopen")
+
+    notifs_after_higher = client.get("/api/notifications", headers=headers).get_json()["notifications"]
+    reopen_notifs = [n for n in notifs_after_higher if n["notif_type"] == "reopen_closed_month"]
+    assert len(reopen_notifs) >= 1
+    assert "Neighborhood Bistro" in reopen_notifs[0]["message"]
+    assert "$62.50" in reopen_notifs[0]["message"]
+    assert "$50.00" in reopen_notifs[0]["message"]
+
 
 
 

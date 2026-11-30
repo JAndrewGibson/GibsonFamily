@@ -276,10 +276,15 @@ def create_app(test_config: dict | None = None) -> Flask:
         if FRONTEND_DIST.exists():
             target = FRONTEND_DIST / path
             if path and target.exists() and target.is_file():
-                return send_from_directory(str(FRONTEND_DIST), path)
+                resp = send_from_directory(str(FRONTEND_DIST), path)
+                if path.endswith(".html") or path in ("sw.js", "manifest.json"):
+                    resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+                return resp
             index_file = FRONTEND_DIST / "index.html"
             if index_file.exists():
-                return send_from_directory(str(FRONTEND_DIST), "index.html")
+                resp = send_from_directory(str(FRONTEND_DIST), "index.html")
+                resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+                return resp
         return jsonify({
             "app": "Family Hub API",
             "message": "Frontend dist not built yet. Run `npm run build --prefix frontend`.",

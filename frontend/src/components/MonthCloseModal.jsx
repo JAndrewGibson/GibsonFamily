@@ -56,7 +56,8 @@ export default function MonthCloseModal({
       if (res?.savings_accounts?.length > 0) {
         setSelectedSavingsAccountId(String(res.savings_accounts[0].id));
       }
-      const defaultTransfer = res?.recommended_savings_transfer ?? res?.leftover_amount ?? 0;
+      const defaultTransfer =
+        res?.remaining_savings_transfer ?? res?.recommended_savings_transfer ?? res?.leftover_amount ?? 0;
       setTransferAmount(defaultTransfer ? String(defaultTransfer) : '0.00');
     } catch (err) {
       console.error('Failed to load month close status:', err);
@@ -149,10 +150,21 @@ export default function MonthCloseModal({
   const excessIncomeAmt = Number(status?.excess_income || 0);
   const recommendedTransferAmt = Number(status?.recommended_savings_transfer ?? leftoverAmt);
   const allocatedToSavings = Number(status?.allocated_to_savings ?? status?.overview?.allocated_to_savings ?? 0);
-  const bufferMoney = Number(status?.buffer_money ?? status?.overview?.buffer_money ?? 0);
-  const bufferSweptToSavings = Number(
-    status?.buffer_swept_to_savings ?? status?.overview?.buffer_swept_to_savings ?? 0
+  const remainingTransferAmt = Number(
+    status?.remaining_savings_transfer ?? Math.max(0, Number((recommendedTransferAmt - allocatedToSavings).toFixed(2)))
   );
+  const savingsTargetMet = Boolean(
+    status?.savings_transfer_target_met ??
+      (allocatedToSavings >= recommendedTransferAmt && (recommendedTransferAmt > 0 || allocatedToSavings > 0))
+  );
+  const cushionExcessAmt = Number(
+    status?.cushion_excess_saved ??
+      status?.buffer_swept_to_savings ??
+      status?.overview?.cushion_excess_saved ??
+      status?.overview?.buffer_swept_to_savings ??
+      0
+  );
+  const bufferMoney = Number(status?.buffer_money ?? status?.overview?.buffer_money ?? 0);
   const allocatedSavingsRatePct = Number(
     status?.allocated_savings_rate_pct ?? status?.overview?.savings_rate_pct ?? 0
   );
@@ -182,24 +194,30 @@ export default function MonthCloseModal({
                 {status?.month_label || selectedMonth} Month-End & Closing
               </h3>
               {isClosed ? (
-                <span className="badge badge-success" style={{ fontSize: '0.75rem', padding: '0.2rem 0.55rem' }}>
+                <span className="badge badge-success">
                   ✓ Closed
                 </span>
               ) : status?.is_eligible ? (
-                <span className="badge badge-warning" style={{ fontSize: '0.75rem', padding: '0.2rem 0.55rem' }}>
+                <span className="badge badge-warning">
                   Ready to Close
                 </span>
               ) : (
-                <span className="badge" style={{ fontSize: '0.75rem', padding: '0.2rem 0.55rem', background: 'rgba(255,255,255,0.08)' }}>
+                <span className="badge badge-neutral">
                   In Progress ({status?.days_until_eligible || 0}d until prompt)
                 </span>
               )}
             </div>
             <p style={{ margin: '0.25rem 0 0 0', color: 'var(--text-muted)', fontSize: '0.82rem' }}>
-              Review month-end tasks, transfer unspent non-rollover budget into savings, and generate your recap.
+              Review month-end tasks, confirm savings & buffer allocations, and generate your recap.
             </p>
           </div>
-          <button className="btn-icon" onClick={onClose} aria-label="Close modal">
+          <button
+            type="button"
+            className="btn-icon-subtle month-close-x-btn"
+            onClick={onClose}
+            aria-label="Close modal"
+            title="Close"
+          >
             <X size={18} />
           </button>
         </div>
@@ -342,35 +360,53 @@ export default function MonthCloseModal({
                   <Sparkles size={22} color="#10b981" style={{ flexShrink: 0 }} />
                   <div style={{ fontSize: '0.84rem', lineHeight: 1.4 }}>
                     <strong style={{ color: '#10b981', display: 'block', fontSize: '0.92rem' }}>
-                      Congratulations! You exceeded your savings target!
+                      Congratulations! You exceeded your income projection!
                     </strong>
                     Your actual income (${fmtMoney(status.overview?.total_income || status.total_income)}) beat your
                     projected income (${fmtMoney(projectedIncomeAmt)}) by{' '}
-                    <strong>+${fmtMoney(excessIncomeAmt)} (+{incomeVsProjectedPct}%)</strong>. Move the full{' '}
-                    <strong>${fmtMoney(recommendedTransferAmt)}</strong> surplus into savings!
+                    <strong>+${fmtMoney(excessIncomeAmt)} (+{incomeVsProjectedPct}%)</strong>.
+                    {savingsTargetMet
+                      ? ` You've already allocated $${fmtMoney(allocatedToSavings)} to Savings — covering your entire $${fmtMoney(recommendedTransferAmt)} recommended transfer!`
+                      : ` You can move up to $${fmtMoney(remainingTransferAmt)} remaining surplus into savings!`}
                   </div>
                 </div>
               )}
 
-              {/* CORE INSTRUCTION: Transfer Leftover to Savings */}
+              {/* CORE INSTRUCTION: Savings Transfer Target Met OR Transfer Remaining Leftover */}
               <div
                 style={{
-                  background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.12) 0%, rgba(6, 182, 212, 0.1) 100%)',
-                  border: '1px solid rgba(99, 102, 241, 0.35)',
+                  background: savingsTargetMet
+                    ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.14) 0%, rgba(6, 182, 212, 0.1) 100%)'
+                    : 'linear-gradient(135deg, rgba(99, 102, 241, 0.12) 0%, rgba(6, 182, 212, 0.1) 100%)',
+                  border: savingsTargetMet
+                    ? '1px solid rgba(16, 185, 129, 0.4)'
+                    : '1px solid rgba(99, 102, 241, 0.35)',
                   borderRadius: '14px',
                   padding: '1.1rem 1.25rem',
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', marginBottom: '0.5rem' }}>
-                  <PiggyBank size={22} color="#818cf8" />
+                  {savingsTargetMet ? (
+                    <CheckCircle2 size={22} color="#10b981" />
+                  ) : (
+                    <PiggyBank size={22} color="#818cf8" />
+                  )}
                   <div>
                     <h4 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 700, color: 'var(--text-main)' }}>
-                      {excessIncomeAmt > 0 ? 'Transfer Budget Leftover & Excess Income to Savings' : 'Transfer Leftover Budget to Savings'}
+                      {savingsTargetMet
+                        ? 'Savings Transfer Target Covered — No Extra Transfer Needed!'
+                        : excessIncomeAmt > 0
+                          ? 'Transfer Budget Leftover & Excess Income to Savings'
+                          : 'Transfer Leftover Budget to Savings'}
                     </h4>
                     <p style={{ margin: '0.15rem 0 0 0', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                      {excessIncomeAmt > 0
-                        ? 'Move both your unspent non-rollover categories and your extra income above projection into savings.'
-                        : 'You came in under budget across non-rollover categories! Move this specific leftover into savings.'}
+                      {savingsTargetMet
+                        ? `You already put $${fmtMoney(allocatedToSavings)} into Savings this month, meeting${cushionExcessAmt > 0 ? ` and exceeding (+$${fmtMoney(cushionExcessAmt)})` : ''} your $${fmtMoney(recommendedTransferAmt)} recommended transfer.`
+                        : allocatedToSavings > 0
+                          ? `You've allocated $${fmtMoney(allocatedToSavings)} so far toward your $${fmtMoney(recommendedTransferAmt)} recommended transfer — $${fmtMoney(remainingTransferAmt)} remains if you'd like to sweep the rest.`
+                          : excessIncomeAmt > 0
+                            ? 'Move both your unspent non-rollover categories and your extra income above projection into savings (or keep a portion as Buffer Money).'
+                            : 'You came in under budget across non-rollover categories! Move this specific leftover into savings (or keep a portion as Buffer Money).'}
                     </p>
                   </div>
                 </div>
@@ -446,16 +482,38 @@ export default function MonthCloseModal({
                           </div>
                         </>
                       )}
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontWeight: 700, fontSize: '0.88rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontWeight: 700, fontSize: '0.86rem' }}>
                         <span>{excessIncomeAmt > 0 ? 'Total Recommended Savings Transfer:' : 'Total Non-Rollover Leftover:'}</span>
-                        <span style={{ color: '#818cf8', fontSize: '1.05rem' }}>${fmtMoney(recommendedTransferAmt)}</span>
+                        <span style={{ color: '#818cf8', fontSize: '0.98rem' }}>${fmtMoney(recommendedTransferAmt)}</span>
                       </div>
+                      {allocatedToSavings > 0 && (
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontWeight: 700, fontSize: '0.84rem', color: '#10b981' }}>
+                          <span>Already Allocated to Savings:</span>
+                          <span>${fmtMoney(allocatedToSavings)}</span>
+                        </div>
+                      )}
+                      {allocatedToSavings > 0 && (
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontWeight: 800, fontSize: '0.88rem', borderTop: '1px solid var(--border)', paddingTop: '0.35rem', marginTop: '0.1rem' }}>
+                          <span>{savingsTargetMet ? 'Remaining Transfer Needed:' : 'Remaining Recommended Transfer:'}</span>
+                          <span style={{ color: savingsTargetMet ? '#10b981' : '#818cf8', fontSize: '1.02rem' }}>
+                            {savingsTargetMet ? '$0.00 ✓ Covered!' : `$${fmtMoney(remainingTransferAmt)}`}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </div>
                 ) : excessIncomeAmt > 0 ? (
-                  <div style={{ margin: '0.75rem 0', padding: '0.75rem 0.85rem', background: 'var(--bg-card)', borderRadius: '10px', border: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: '0.88rem' }}>
-                    <span style={{ color: '#10b981' }}>Excess Income Above Projected:</span>
-                    <span style={{ color: '#818cf8', fontSize: '1.05rem' }}>${fmtMoney(excessIncomeAmt)}</span>
+                  <div style={{ margin: '0.75rem 0', padding: '0.75rem 0.85rem', background: 'var(--bg-card)', borderRadius: '10px', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '0.35rem', fontSize: '0.86rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
+                      <span style={{ color: '#10b981' }}>Excess Income Above Projected:</span>
+                      <span style={{ color: '#818cf8', fontSize: '1rem' }}>${fmtMoney(excessIncomeAmt)}</span>
+                    </div>
+                    {allocatedToSavings > 0 && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, color: '#10b981', fontSize: '0.84rem' }}>
+                        <span>Already Allocated to Savings:</span>
+                        <span>${fmtMoney(allocatedToSavings)} {savingsTargetMet ? '(✓ Covered)' : `($${fmtMoney(remainingTransferAmt)} remaining)`}</span>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div style={{ margin: '0.75rem 0', padding: '0.75rem', background: 'var(--bg-card)', borderRadius: '8px', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
@@ -581,7 +639,7 @@ export default function MonthCloseModal({
                   </div>
                 </div>
 
-                {bufferSweptToSavings > 0 && (
+                {cushionExcessAmt > 0 && (
                   <div
                     style={{
                       background: 'rgba(245, 158, 11, 0.12)',
@@ -598,8 +656,8 @@ export default function MonthCloseModal({
                     <span style={{ fontSize: '1.1rem' }}>🛋️</span>
                     <div>
                       <strong>Change under the cushions:</strong> You put{' '}
-                      <strong style={{ color: '#10b981' }}>${fmtMoney(bufferSweptToSavings)}</strong> more into Savings
-                      than this month&apos;s net inflow — sweeping checking Buffer Money into savings!
+                      <strong style={{ color: '#10b981' }}>${fmtMoney(cushionExcessAmt)}</strong> more into Savings
+                      than your <strong>${fmtMoney(recommendedTransferAmt)}</strong> Total Recommended Savings Transfer!
                     </div>
                   </div>
                 )}
@@ -613,6 +671,7 @@ export default function MonthCloseModal({
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                   {status?.tasks?.map((task) => {
                     const isDone = task.status === 'completed';
+                    const isInfo = task.status === 'info';
                     return (
                       <div
                         key={task.id}
@@ -620,6 +679,7 @@ export default function MonthCloseModal({
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
+                          gap: '0.75rem',
                           padding: '0.65rem 0.85rem',
                           background: 'var(--bg-panel)',
                           border: '1px solid var(--border)',
@@ -629,12 +689,14 @@ export default function MonthCloseModal({
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
                           {isDone ? (
-                            <CheckCircle2 size={17} color="#10b981" />
+                            <CheckCircle2 size={17} color="#10b981" style={{ flexShrink: 0 }} />
+                          ) : isInfo ? (
+                            <Clock size={17} color="#06b6d4" style={{ flexShrink: 0 }} />
                           ) : (
-                            <AlertTriangle size={17} color="#f59e0b" />
+                            <AlertTriangle size={17} color="#f59e0b" style={{ flexShrink: 0 }} />
                           )}
                           <div>
-                            <div style={{ fontWeight: 600, color: isDone ? 'var(--text-main)' : 'var(--text-main)' }}>
+                            <div style={{ fontWeight: 600, color: 'var(--text-main)' }}>
                               {task.title}
                             </div>
                             <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
@@ -643,10 +705,9 @@ export default function MonthCloseModal({
                           </div>
                         </div>
                         <span
-                          className={`badge ${isDone ? 'badge-success' : 'badge-warning'}`}
-                          style={{ fontSize: '0.72rem', padding: '0.15rem 0.45rem' }}
+                          className={`badge ${isDone ? 'badge-success' : isInfo ? 'badge-info' : 'badge-warning'}`}
                         >
-                          {isDone ? 'Complete' : 'Action Needed'}
+                          {isDone ? 'Complete' : isInfo ? 'Bank Pending' : 'Action Needed'}
                         </span>
                       </div>
                     );

@@ -19,17 +19,11 @@ import {
 import { apiFetch } from '../api';
 import InfoTip from '../components/InfoTip';
 
-const CATEGORIES = [
-  'Entertainment & Gaming',
-  'Shopping & Tech',
-  'Home & Lifestyle',
-  'Travel & Experiences',
-  'Health & Wellness',
-  'Hobbies & Gear',
-];
+const SAVINGS_FUNDING_OPTION = 'Spent from Savings';
 
 export default function RequestsModule({ activePartner, partners, onDataChanged, syncVersion }) {
   const [requests, setRequests] = useState([]);
+  const [trackedCategories, setTrackedCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState('all');
   const [showNewForm, setShowNewForm] = useState(false);
@@ -37,7 +31,7 @@ export default function RequestsModule({ activePartner, partners, onDataChanged,
   // New request form state
   const [newTitle, setNewTitle] = useState('');
   const [newAmount, setNewAmount] = useState('');
-  const [newCategory, setNewCategory] = useState('Entertainment & Gaming');
+  const [newCategory, setNewCategory] = useState(SAVINGS_FUNDING_OPTION);
   const [newPriority, setNewPriority] = useState('medium');
   const [newDescription, setNewDescription] = useState('');
   const [newUrl, setNewUrl] = useState('');
@@ -58,8 +52,35 @@ export default function RequestsModule({ activePartner, partners, onDataChanged,
   const loadRequests = async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const data = await apiFetch('/api/requests');
+      const [data, summaryData] = await Promise.all([
+        apiFetch('/api/requests'),
+        apiFetch('/api/finance/summary').catch(() => null),
+      ]);
       setRequests(data.requests || []);
+      if (summaryData && Array.isArray(summaryData.budgets)) {
+        const activeTracked = Array.from(
+          new Set(
+            summaryData.budgets
+              .filter(
+                (b) =>
+                  b &&
+                  b.is_active !== 0 &&
+                  Number(b.monthly_limit || 0) > 0 &&
+                  !b.is_savings_category &&
+                  (b.category || '').trim() &&
+                  (b.category || '').trim().toLowerCase() !== SAVINGS_FUNDING_OPTION.toLowerCase()
+              )
+              .map((b) => b.category.trim())
+          )
+        );
+        setTrackedCategories(activeTracked);
+        setNewCategory((prev) => {
+          if (prev === SAVINGS_FUNDING_OPTION || activeTracked.includes(prev)) {
+            return prev;
+          }
+          return activeTracked[0] || SAVINGS_FUNDING_OPTION;
+        });
+      }
     } finally {
       if (!silent) setLoading(false);
     }
@@ -264,17 +285,24 @@ export default function RequestsModule({ activePartner, partners, onDataChanged,
                   />
                 </div>
                 <div className="form-group">
-                  <label>Budget Category</label>
+                  <label>Budget Category / Funding Source</label>
                   <select
                     className="input"
                     value={newCategory}
                     onChange={(e) => setNewCategory(e.target.value)}
                   >
-                    {CATEGORIES.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
+                    <option value={SAVINGS_FUNDING_OPTION}>
+                      🏦 Spent from Savings (Take from Savings)
+                    </option>
+                    {trackedCategories.length > 0 && (
+                      <optgroup label="Actively Tracked Monthly Budgets">
+                        {trackedCategories.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
                   </select>
                 </div>
               </div>

@@ -104,7 +104,7 @@ GibsonFamily/
   - `gibson_finance_month`: Restores the last selected `YYYY-MM` budget month.
   - `gibson_finance_chart`: Restores the selected Financial Visualizations graph tab (`income_vs_expenses`, `spending_pie`, `budget_bars`, `cashflow_trend`).
   - `gibson_income_entries_open`: Persists whether the collapsible Income & Refund Entries list is expanded or collapsed.
-  - `gibson_budget_sort`: Persists the user's preferred Category Budgets sort order (`spent_desc`, `utilization_desc`, `remaining_desc`, `limit_desc`, `alpha_asc`, `spent_asc`).
+  - `gibson_budget_sort`: Persists the user's preferred Category Budgets sort order (`spent_desc`, `utilization_desc`, `utilization_asc`, `remaining_desc`, `limit_desc`, `alpha_asc`, `spent_asc`).
   - `gibson_push_enabled` & `gibson_push_prompt_dismissed`: Tracks mobile push notification enablement and prompt banner dismissal.
 
 ### 3.3 Finances & Budgeting Layout, Modals, Visualizations & Monthly Separation (1st of Month)
@@ -304,4 +304,10 @@ Whenever you modify backend or frontend code, always run both verification steps
    ```powershell
    npm run build --prefix frontend
    ```
+
+---
+
+## 5. Planned Expansions Reference
+- See `FUTURE_REQUESTS_TODO.md` for the specification and engineering checklist to expand **Purchase Requests** with SSRF-hardened Amazon product image scraping and multi-link / multi-price candidate item selection.
+
 

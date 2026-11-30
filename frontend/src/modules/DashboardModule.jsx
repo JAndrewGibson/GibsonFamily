@@ -306,9 +306,14 @@ export default function DashboardModule({
                 Ready to close {formatMonthLabel(selectedMonth)}?
               </div>
               <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                {summary?.month_close?.leftover_amount > 0 ? (
+                {summary?.month_close?.savings_transfer_target_met ? (
                   <>
-                    Transfer <strong>${fmtMoney(summary.month_close.leftover_amount)}</strong> leftover to savings and unlock your{' '}
+                    Savings transfer target already covered! Close the month and unlock your{' '}
+                    <strong>{formatShortMonthLabel(selectedMonth)} Recap</strong>!
+                  </>
+                ) : Number(summary?.month_close?.remaining_savings_transfer ?? summary?.month_close?.leftover_amount ?? 0) > 0 ? (
+                  <>
+                    Transfer <strong>${fmtMoney(summary.month_close.remaining_savings_transfer ?? summary.month_close.leftover_amount)}</strong> remaining surplus to savings (or keep as Buffer Money) and unlock your{' '}
                     <strong>{formatShortMonthLabel(selectedMonth)} Recap</strong>!
                   </>
                 ) : (

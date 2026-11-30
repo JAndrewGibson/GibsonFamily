@@ -72,6 +72,7 @@ const SANDBOX_BANKS = [
 const BUDGET_SORT_OPTIONS = [
   { id: 'spent_desc', label: 'Highest Spent ($)' },
   { id: 'utilization_desc', label: 'Highest % Used' },
+  { id: 'utilization_asc', label: 'Lowest % Used' },
   { id: 'remaining_desc', label: 'Most Remaining ($)' },
   { id: 'limit_desc', label: 'Highest Monthly Limit ($)' },
   { id: 'alpha_asc', label: 'Category Name (A–Z)' },
@@ -1513,7 +1514,9 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
       lower !== 'split' &&
       lower !== 'spent from savings' &&
       lower !== 'credit card payment' &&
-      lower !== 'split category'
+      lower !== 'split category' &&
+      lower !== 'untracked' &&
+      lower !== 'uncategorized'
     );
   });
 
@@ -1524,20 +1527,30 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
       lower !== 'split' &&
       lower !== 'spent from savings' &&
       lower !== 'credit card payment' &&
-      lower !== 'split category'
+      lower !== 'split category' &&
+      lower !== 'untracked' &&
+      lower !== 'uncategorized'
     );
   });
   const untrackedCategories = (summary.untracked_categories || []).filter((c) => {
     const lower = (c.name || '').trim().toLowerCase();
     return (
       lower &&
+      !c.is_archived &&
       lower !== 'split' &&
       lower !== 'spent from savings' &&
       lower !== 'credit card payment' &&
-      lower !== 'split category'
+      lower !== 'split category' &&
+      lower !== 'untracked' &&
+      lower !== 'uncategorized'
     );
   });
   const untrackedWithSpend = untrackedCategories.filter((c) => c.month_spent > 0);
+  const untrackedTxCount = Number(summary.untracked_tx_count || 0);
+  const untrackedTxSpent = Number(summary.untracked_tx_spent || 0);
+  const archivedCategoryNamesLower = new Set(
+    catalogList.filter((c) => c.is_archived && !c.is_tracked).map((c) => (c.name || '').trim().toLowerCase())
+  );
   const filteredCatalog = catalogList.filter((c) => {
     if (catFilter === 'untracked') return !c.is_tracked && !c.is_archived;
     if (catFilter === 'preloaded') return c.is_preloaded && !c.is_archived;
@@ -1555,6 +1568,8 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
         return a.spent - b.spent || a.category.localeCompare(b.category);
       case 'utilization_desc':
         return b.utilization_pct - a.utilization_pct || b.spent - a.spent;
+      case 'utilization_asc':
+        return a.utilization_pct - b.utilization_pct || a.spent - b.spent;
       case 'remaining_desc':
         return b.remaining - a.remaining;
       case 'limit_desc':
@@ -2165,10 +2180,9 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
                   setRecapTargetMonth(selectedMonth);
                   setShowMonthRecapModal(true);
                 }}
-                style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', border: 'none' }}
                 title="Click to view month recap"
               >
-                <Sparkles size={12} color="#fbbf24" />
+                <Sparkles size={13} />
                 <span>Closed · Recap</span>
               </button>
             ) : summary.month_close?.is_eligible ? (
@@ -2176,9 +2190,9 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
                 type="button"
                 className="badge badge-warning"
                 onClick={() => setShowMonthCloseModal(true)}
-                style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', border: 'none' }}
                 title="Click to review and close month"
               >
+                <Sparkles size={13} />
                 <span>Ready to Close</span>
               </button>
             ) : null}
@@ -2623,9 +2637,14 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
                 Ready to close {formatMonthLabel(selectedMonth)}?
               </div>
               <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                {summary.month_close?.leftover_amount > 0 ? (
+                {summary.month_close?.savings_transfer_target_met ? (
                   <>
-                    Transfer <strong>${summary.month_close.leftover_amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}</strong> leftover to savings and unlock your{' '}
+                    Savings transfer target already covered! Close the month and unlock your{' '}
+                    <strong>{formatShortMonth(selectedMonth)} Recap</strong>!
+                  </>
+                ) : Number(summary.month_close?.remaining_savings_transfer ?? summary.month_close?.leftover_amount ?? 0) > 0 ? (
+                  <>
+                    Transfer <strong>${Number(summary.month_close?.remaining_savings_transfer ?? summary.month_close?.leftover_amount ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}</strong> remaining surplus to savings (or keep as Buffer Money) and unlock your{' '}
                     <strong>{formatShortMonth(selectedMonth)} Recap</strong>!
                   </>
                 ) : (
@@ -3715,44 +3734,62 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
       </div>
 
       {/* =====================================================================
-          3. UNTRACKED CATEGORIES WARNING BANNER
+          3. UNTRACKED CATEGORIES & UNTRACKED TRANSACTIONS WARNING BANNER
          ===================================================================== */}
-      {untrackedCategories.length > 0 && (
+      {(untrackedCategories.length > 0 || untrackedTxCount > 0) && (
         <div className="card untracked-flag-banner">
           <div className="untracked-flag-header">
             <div className="untracked-flag-title">
               <AlertTriangle size={20} className="text-amber" />
               <div>
                 <strong>
-                  {untrackedWithSpend.length > 0
-                    ? `${untrackedWithSpend.length} Categor${untrackedWithSpend.length === 1 ? 'y has' : 'ies have'
-                    } $${Number(summary.untracked_monthly_spent || 0).toFixed(
-                      2
-                    )} in Untracked Spending for ${formatShortMonth(selectedMonth)}`
-                    : `${untrackedCategories.length} Categor${untrackedCategories.length === 1 ? 'y is' : 'ies are'
-                    } Not Tracked in ${formatShortMonth(selectedMonth)}'s Budget`}
+                  {untrackedTxCount > 0 && untrackedWithSpend.length === 0
+                    ? `${untrackedTxCount} Untracked Transaction${untrackedTxCount === 1 ? '' : 's'} ($${untrackedTxSpent.toFixed(2)}) Need a Category in ${formatShortMonth(selectedMonth)}`
+                    : (untrackedWithSpend.length > 0 || untrackedTxCount > 0)
+                      ? `$${Number(summary.untracked_monthly_spent || 0).toFixed(2)} in Untracked Spending for ${formatShortMonth(selectedMonth)}`
+                      : `${untrackedCategories.length} Categor${untrackedCategories.length === 1 ? 'y is' : 'ies are'} Not Tracked in ${formatShortMonth(selectedMonth)}'s Budget`}
                 </strong>
                 <p className="text-muted" style={{ fontSize: '0.82rem' }}>
-                  These pre-loaded or custom categories do not have a monthly budget limit set for{' '}
-                  <strong>{formatMonthLabel(selectedMonth)}</strong>. Set a budget to track them, or open{' '}
-                  <strong>Manage Categories</strong> to merge or remove unused ones.
+                  {untrackedTxCount > 0 && untrackedCategories.length === 0 ? (
+                    <>
+                      Bank transactions that didn&apos;t match an active tracked category stay marked as{' '}
+                      <strong>Untracked</strong> rather than re-adding deleted categories. Assign each one to an active category in your ledger below.
+                    </>
+                  ) : (
+                    <>
+                      Assign untracked transactions to an active category in your ledger, set a budget limit for custom categories, or open{' '}
+                      <strong>Manage Categories</strong> to clean up unused ones.
+                    </>
+                  )}
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() =>
-                showCategoryManager
-                  ? setShowCategoryManager(false)
-                  : handleOpenAndScrollToCategoryManager()
-              }
-            >
-              <Tags size={14} />{' '}
-              {showCategoryManager ? 'Hide Category Manager' : 'Manage Categories'}
-            </button>
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              {untrackedTxCount > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => setLedgerTypeFilter('untracked')}
+                >
+                  <Filter size={14} /> Filter Untracked ({untrackedTxCount})
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() =>
+                  showCategoryManager
+                    ? setShowCategoryManager(false)
+                    : handleOpenAndScrollToCategoryManager()
+                }
+              >
+                <Tags size={14} />{' '}
+                {showCategoryManager ? 'Hide Category Manager' : 'Manage Categories'}
+              </button>
+            </div>
           </div>
 
+          {untrackedCategories.length > 0 && (
           <div className="untracked-chips-list">
             {untrackedCategories.map((uc) => (
               <div
@@ -3799,6 +3836,7 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
               </div>
             ))}
           </div>
+          )}
         </div>
       )}
 
@@ -4494,6 +4532,9 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
                                   </span>
                                 )}
                               </div>
+                              {cleanNote && (
+                                <div className="tx-inline-note">{cleanNote}</div>
+                              )}
                             </td>
 
                             {/* Reassignable Category Column */}
@@ -4556,43 +4597,84 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
                                 </div>
                               ) : (
                                 <div className="tx-cat-select-stack">
-                                  <select
-                                    className="input input-sm tx-cat-select"
-                                    value={tx.category}
-                                    onChange={(e) => handleReassignCategory(tx.id, e.target.value)}
-                                  >
-                                    <option value="Credit Card Payment">
-                                      💳 Credit Card Payment (Exclude from Budget)
-                                    </option>
-                                    <option value="Spent from Savings">
-                                      🏦 Spent from Savings (Exclude from Budget)
-                                    </option>
-                                    {Array.from(
-                                      new Set(
-                                        [...availableCategories, tx.category].filter(
-                                          (c) => c && c !== 'Spent from Savings' && c !== 'Credit Card Payment' && c !== 'Split'
-                                        )
-                                      )
-                                    ).map((cat) => (
-                                      <option key={cat} value={cat}>
-                                        {cat}
-                                      </option>
-                                    ))}
-                                    <option value="__split__">✂️ Split across categories...</option>
-                                    <option value="__custom__">+ Custom Category...</option>
-                                  </select>
-                                  {!tx.is_cc_payment &&
-                                    !tx.is_savings_spend &&
-                                    tx.is_category_tracked === false && (
-                                      <button
-                                        type="button"
-                                        className="pill pill-amber tx-untracked-pill"
-                                        onClick={() => handleQuickTrackCategory(tx.category)}
-                                        title={`"${tx.category}" is not tracked in your monthly budget. Tap to set a budget limit.`}
-                                      >
-                                        <AlertTriangle size={11} /> Untracked — Set Budget
-                                      </button>
-                                    )}
+                                  {(() => {
+                                    const txCatClean = (tx.category || '').trim();
+                                    const txCatLower = txCatClean.toLowerCase();
+                                    const isPureUntracked =
+                                      !txCatClean ||
+                                      txCatLower === 'untracked' ||
+                                      txCatLower === 'uncategorized' ||
+                                      archivedCategoryNamesLower.has(txCatLower);
+                                    return (
+                                      <>
+                                        <select
+                                          id={`tx-cat-select-${tx.id}`}
+                                          className="input input-sm tx-cat-select"
+                                          value={tx.category}
+                                          onChange={(e) => handleReassignCategory(tx.id, e.target.value)}
+                                        >
+                                          {isPureUntracked && (
+                                            <option value={tx.category}>
+                                              ⚠️ Untracked — Choose Category...
+                                            </option>
+                                          )}
+                                          <option value="Credit Card Payment">
+                                            💳 Credit Card Payment (Exclude from Budget)
+                                          </option>
+                                          <option value="Spent from Savings">
+                                            🏦 Spent from Savings (Exclude from Budget)
+                                          </option>
+                                          {Array.from(
+                                            new Set(
+                                              [
+                                                ...availableCategories,
+                                                ...(isPureUntracked ? [] : [tx.category]),
+                                              ].filter(
+                                                (c) =>
+                                                  c &&
+                                                  c !== 'Spent from Savings' &&
+                                                  c !== 'Credit Card Payment' &&
+                                                  c !== 'Split' &&
+                                                  c.toLowerCase() !== 'untracked' &&
+                                                  c.toLowerCase() !== 'uncategorized'
+                                              )
+                                            )
+                                          ).map((cat) => (
+                                            <option key={cat} value={cat}>
+                                              {cat}
+                                            </option>
+                                          ))}
+                                          <option value="__split__">✂️ Split across categories...</option>
+                                          <option value="__custom__">+ Custom Category...</option>
+                                        </select>
+                                        {!tx.is_cc_payment &&
+                                          !tx.is_savings_spend &&
+                                          tx.is_category_tracked === false &&
+                                          (isPureUntracked ? (
+                                            <button
+                                              type="button"
+                                              className="pill pill-amber tx-untracked-pill"
+                                              onClick={() => {
+                                                const sel = document.getElementById(`tx-cat-select-${tx.id}`);
+                                                sel?.focus();
+                                              }}
+                                              title="This transaction is untracked. Choose an active budget category above."
+                                            >
+                                              <AlertTriangle size={11} /> Untracked — Choose Category
+                                            </button>
+                                          ) : (
+                                            <button
+                                              type="button"
+                                              className="pill pill-amber tx-untracked-pill"
+                                              onClick={() => handleQuickTrackCategory(tx.category)}
+                                              title={`"${tx.category}" is not tracked in your monthly budget. Tap to set a budget limit.`}
+                                            >
+                                              <AlertTriangle size={11} /> Untracked — Set Budget
+                                            </button>
+                                          ))}
+                                      </>
+                                    );
+                                  })()}
                                 </div>
                               )}
                             </td>
@@ -7349,7 +7431,7 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
                 </button>
               </div>
 
-              <div className="finance-modal-footer" style={{ marginTop: '1.25rem', padding: '0.85rem 0 0 0' }}>
+              <div className="finance-modal-footer">
                 {Boolean(splittingTx.is_split) && (
                   <button
                     type="button"
@@ -7533,7 +7615,7 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
                 </div>
               )}
 
-              <div className="finance-modal-footer" style={{ padding: 0, borderTop: 'none', marginTop: '0.5rem' }}>
+              <div className="finance-modal-footer">
                 {Boolean(giftTx.is_gift) && (
                   <button
                     type="button"
@@ -7640,10 +7722,7 @@ export default function FinanceModule({ activePartner, onDataChanged, syncVersio
                 </small>
               </div>
 
-              <div
-                className="finance-modal-footer"
-                style={{ marginTop: '1.25rem', padding: '0.75rem 0 0 0' }}
-              >
+              <div className="finance-modal-footer">
                 {Boolean(
                   editingNoteTx.notes &&
                   editingNoteTx.notes.trim() &&

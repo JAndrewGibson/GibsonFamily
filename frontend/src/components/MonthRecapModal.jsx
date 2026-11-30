@@ -38,23 +38,21 @@ function fmtSignedMoney(val) {
 
 const SLIDE_DURATION_MS = 11000;
 
-function useCountUp(target, duration = 2000, triggerKey = 0) {
+function useCountUp(target, duration = 1500, triggerKey = 0) {
   const numericTarget = Number(target || 0);
   const [val, setVal] = useState(0);
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      setVal(numericTarget);
-      return undefined;
-    }
     let rafId = null;
-    const start = performance.now();
+    let start = null;
     setVal(0);
 
     const step = (now) => {
-      const elapsed = now - start;
+      if (start === null) start = now;
+      const elapsed = Math.max(0, now - start);
       const progress = Math.min(1, elapsed / duration);
-      const eased = 1 - Math.pow(1 - progress, 3);
+      // Gentle ease-out so numbers visibly count up over the entire 1.5s duration
+      const eased = 1 - Math.pow(1 - progress, 1.65);
       if (progress < 1) {
         setVal(numericTarget * eased);
         rafId = requestAnimationFrame(step);
@@ -72,7 +70,7 @@ function useCountUp(target, duration = 2000, triggerKey = 0) {
   return val;
 }
 
-function AnimatedMoney({ value, signed = false, prefix = '$', duration = 2000, triggerKey = 0 }) {
+function AnimatedMoney({ value, signed = false, prefix = '$', duration = 1500, triggerKey = 0 }) {
   const animated = useCountUp(value, duration, triggerKey);
   if (signed) {
     const targetNum = Number(value || 0);
@@ -82,7 +80,7 @@ function AnimatedMoney({ value, signed = false, prefix = '$', duration = 2000, t
   return `${prefix}${fmtMoney(animated)}`;
 }
 
-function AnimatedNumber({ value, decimals = 'auto', suffix = '%', duration = 2000, triggerKey = 0 }) {
+function AnimatedNumber({ value, decimals = 'auto', suffix = '%', duration = 1500, triggerKey = 0 }) {
   const targetNum = Number(value || 0);
   const animated = useCountUp(targetNum, duration, triggerKey);
   const decCount = decimals === 'auto' ? (Number.isInteger(targetNum) ? 0 : 1) : decimals;
@@ -1843,22 +1841,22 @@ export default function MonthRecapModal({
                           <InfoTip text={bufferTooltip} size={14} />
                         </div>
                         <div style={{ fontSize: '0.79rem', color: 'var(--text-muted)', marginTop: '0.22rem', lineHeight: 1.38 }}>
-                          {Number(overview.buffer_swept_to_savings || 0) > 0 ? (
+                          {Number(overview.cushion_excess_saved ?? overview.buffer_swept_to_savings ?? 0) > 0 ? (
                             <span>
                               🛋️ <strong>Change under the cushions!</strong> You put{' '}
                               <strong style={{ color: '#10b981' }}>
-                                ${fmtMoney(overview.buffer_swept_to_savings)}
+                                ${fmtMoney(overview.cushion_excess_saved ?? overview.buffer_swept_to_savings)}
                               </strong>{' '}
-                              more into Savings than this month&apos;s net inflow — sweeping Buffer Money into savings!
+                              more into Savings than your Total Recommended Savings Transfer!
                             </span>
                           ) : Number(overview.buffer_money || 0) > 0 ? (
                             'Unallocated surplus kept in your checking account — not allocated to savings.'
                           ) : (
                             'No unallocated checking surplus remaining outside your Savings category.'
                           )}
-                          {!recap?.is_closed && Number(overview.recommended_savings_transfer || 0) > 0 && (
+                          {!recap?.is_closed && Number(overview.remaining_savings_transfer ?? overview.recommended_savings_transfer ?? 0) > 0 && (
                             <span style={{ display: 'block', marginTop: '0.22rem', color: 'var(--primary)', fontWeight: 600 }}>
-                              Suggested transfer prompt: ${fmtMoney(overview.recommended_savings_transfer)}
+                              Suggested transfer prompt: ${fmtMoney(overview.remaining_savings_transfer ?? overview.recommended_savings_transfer)}
                             </span>
                           )}
                         </div>
