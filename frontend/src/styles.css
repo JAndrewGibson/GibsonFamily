@@ -4390,6 +4390,11 @@ html[data-theme='light'] .finance-modal-card {
   border: 1px solid rgba(245, 158, 11, 0.45);
 }
 
+.overlap-warning-card.overlap-success {
+  background: rgba(16, 185, 129, 0.11);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+}
+
 .overlap-warn-icon {
   flex-shrink: 0;
   margin-top: 0.1rem;
@@ -4403,6 +4408,11 @@ html[data-theme='light'] .finance-modal-card {
 .overlap-warn .overlap-warn-icon,
 .overlap-warn strong {
   color: #fbbf24;
+}
+
+.overlap-success .overlap-warn-icon,
+.overlap-success strong {
+  color: #34d399;
 }
 
 .overlap-warn-copy {
@@ -4494,6 +4504,11 @@ html[data-theme='light'] .overlap-danger strong {
 html[data-theme='light'] .overlap-warn .overlap-warn-icon,
 html[data-theme='light'] .overlap-warn strong {
   color: #b45309;
+}
+
+html[data-theme='light'] .overlap-success .overlap-warn-icon,
+html[data-theme='light'] .overlap-success strong {
+  color: #047857;
 }
 
 html[data-theme='light'] .marker-tag.tag-top {
@@ -5619,7 +5634,9 @@ html[data-theme='light'] .dashboard-month-pill {
   position: absolute;
   left: 0;
   top: calc(100% + 6px);
-  width: min(290px, 78vw);
+  width: min(290px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  box-sizing: border-box;
   padding: 0.65rem 0.8rem;
   border-radius: 10px;
   background: var(--bg-card);
@@ -5632,6 +5649,16 @@ html[data-theme='light'] .dashboard-month-pill {
   z-index: 600;
   text-align: left;
   white-space: normal;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.infotip-popover.infotip-portal {
+  position: fixed;
+  width: max-content;
+  min-width: min(180px, calc(100vw - 24px));
+  max-width: min(290px, calc(100vw - 24px));
+  z-index: 99999;
 }
 
 .infotip-popover.infotip-right {

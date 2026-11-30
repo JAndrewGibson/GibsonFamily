@@ -247,10 +247,12 @@ def test_month_close_excess_income_above_projected(client):
     assert recap["peak_spending_day"]["date"] == "2026-11-05"
     assert "fun_facts" in recap
     assert "badge_showroom" in recap
-    assert len(recap["badge_showroom"]) == 64
+    assert len(recap["badge_showroom"]) == 69
     # Before closing the month, ZERO badges are unlocked, but earned ones are flagged pending_unlock!
     assert all(not b["unlocked"] for b in recap["badge_showroom"])
-    assert any(b["id"] == "saver_rate_50" and b["pending_unlock"] is True for b in recap["badge_showroom"])
+    # $2,500 allocated to Savings out of $5,200 income = 48.1% -> unlocks saver_rate_35, not saver_rate_50!
+    assert any(b["id"] == "saver_rate_35" and b["pending_unlock"] is True for b in recap["badge_showroom"])
+    assert any(b["id"] == "saver_rate_50" and b["pending_unlock"] is False for b in recap["badge_showroom"])
 
     # Once the month is officially closed, earned badges unlock!
     close_res = client.post(
@@ -260,7 +262,7 @@ def test_month_close_excess_income_above_projected(client):
     )
     assert close_res.status_code == 201
     closed_recap = close_res.get_json()["recap"]
-    assert any(b["id"] == "saver_rate_50" and b["unlocked"] for b in closed_recap["badge_showroom"])
+    assert any(b["id"] == "saver_rate_35" and b["unlocked"] for b in closed_recap["badge_showroom"])
     assert any(b["id"] == "clean_sheet_1" and b["unlocked"] and not b.get("is_shame") for b in closed_recap["badge_showroom"])
     assert any(b["id"] == "record_highest_savings" and b["is_repeatable"] and b["unlocked"] and b["times_earned"] == 1 for b in closed_recap["badge_showroom"])
     assert closed_recap["shame_badges"] == []
@@ -332,4 +334,148 @@ def test_exact_rollover_match_does_not_trigger_shame(client):
     assert any(b["id"] == "clean_sheet_1" and b["unlocked"] for b in recap["badge_showroom"])
 
 
+def test_gift_and_spent_from_savings_work_together_across_shifted_months(client):
+    alex_id, alex_hdr, sam_id, sam_hdr = _setup_two_partners(client)
+    today = date.today()
+    month = today.strftime("%Y-%m")
+    next_month = (
+        f"{today.year + 1}-01" if today.month == 12 else f"{today.year}-{today.month + 1:02d}"
+    )
+    purchase_str = today.isoformat()
+    reveal_str = (today + timedelta(days=20)).isoformat()
 
+    assert client.put("/api/finance/gift-addon", headers=alex_hdr, json={"enabled": True}).status_code == 200
+
+    # Create a transaction, shift it to next month, mark it as a gift, then mark it as Spent from Savings
+    tx = client.post(
+        "/api/finance/transactions",
+        headers=alex_hdr,
+        json={"name": "Secret Diamond Ring", "amount": 450.0, "date": purchase_str, "category": "Shopping & Tech"},
+    ).get_json()
+
+    # 1. Allocate to next month
+    res_shift = client.put(
+        f"/api/finance/transactions/{tx['id']}",
+        headers=alex_hdr,
+        json={"budget_month": next_month},
+    )
+    assert res_shift.status_code == 200
+    assert res_shift.get_json()["budget_month"] == next_month
+
+    # 2. Mark as gift
+    res_gift = client.put(
+        f"/api/finance/transactions/{tx['id']}",
+        headers=alex_hdr,
+        json={"is_gift": True, "category": "Gifts", "gift_reveal_date": reveal_str},
+    )
+    assert res_gift.status_code == 200
+    assert res_gift.get_json()["is_gift"] is True
+    assert res_gift.get_json()["budget_month"] == next_month
+
+    # 3. Mark as Spent from Savings -> MUST preserve is_gift, gift_reveal_date, and budget_month!
+    res_sav = client.put(
+        f"/api/finance/transactions/{tx['id']}",
+        headers=alex_hdr,
+        json={"is_savings_spend": True, "fallback_category": "Gifts"},
+    )
+    assert res_sav.status_code == 200
+    updated = res_sav.get_json()
+    assert updated["is_savings_spend"] is True
+    assert updated["category"] == "Spent from Savings"
+    assert updated["is_gift"] is True
+    assert updated["gift_reveal_date"] == reveal_str
+    assert updated["budget_month"] == next_month
+
+    # 4. Buyer (Alex) sees it in both summary (next_month) and savings analytics; excluded from monthly living spend
+    alex_sum = client.get(f"/api/finance/summary?month={next_month}", headers=alex_hdr).get_json()
+    assert alex_sum["total_monthly_spent"] == 0.0
+    assert alex_sum["total_savings_spent"] == 450.0
+    assert tx["id"] in [t["id"] for t in alex_sum["transactions"]]
+    assert tx["id"] in [t["id"] for t in alex_sum["savings_transactions"]]
+
+    alex_sav = client.get(f"/api/finance/savings?month={next_month}", headers=alex_hdr).get_json()
+    assert tx["id"] in [t["id"] for t in alex_sav["savings_spends"]]
+    assert alex_sav["kpis"]["all_time_savings_spent"] == 450.0
+
+    # 5. Partner (Sam) must NOT see the unrevealed gift on summary OR savings analytics, while totals remain accurate
+    sam_sum = client.get(f"/api/finance/summary?month={next_month}", headers=sam_hdr).get_json()
+    assert sam_sum["total_savings_spent"] == 450.0
+    assert tx["id"] not in [t["id"] for t in sam_sum["transactions"]]
+    assert tx["id"] not in [t["id"] for t in sam_sum["savings_transactions"]]
+
+    sam_sav = client.get(f"/api/finance/savings?month={next_month}", headers=sam_hdr).get_json()
+    assert sam_sav["kpis"]["all_time_savings_spent"] == 450.0
+    assert tx["id"] not in [t["id"] for t in sam_sav["savings_spends"]]
+
+    # 6. Once revealed (reveal date == today), Sam sees it in both places
+    res_rev = client.put(
+        f"/api/finance/transactions/{tx['id']}",
+        headers=alex_hdr,
+        json={"is_gift": True, "category": "Spent from Savings", "is_savings_spend": True, "gift_reveal_date": purchase_str},
+    )
+    assert res_rev.status_code == 200
+    assert res_rev.get_json()["is_gift"] is True
+    assert res_rev.get_json()["is_savings_spend"] is True
+
+    sam_sav_revealed = client.get(f"/api/finance/savings?month={next_month}", headers=sam_hdr).get_json()
+    assert tx["id"] in [t["id"] for t in sam_sav_revealed["savings_spends"]]
+
+
+def test_extra_month_end_savings_transfers_do_not_trigger_dipping_into_savings(client):
+    _alex_id, alex_hdr, _sam_id, _sam_hdr = _setup_two_partners(client)
+
+    # Set projected income for 2026-11 to $4,000 via prior month income
+    client.post(
+        "/api/finance/income",
+        headers=alex_hdr,
+        json={"source_name": "Salary", "amount": 4000.0, "income_type": "payroll", "budget_month": "2026-10", "date": "2026-10-01"},
+    )
+    client.post(
+        "/api/finance/income",
+        headers=alex_hdr,
+        json={"source_name": "Salary", "amount": 4000.0, "income_type": "payroll", "budget_month": "2026-11", "date": "2026-11-01"},
+    )
+    # Expense budget = $2,000 ($1,600 Groceries & Dining + $400 partner spending money); Savings goal = $2,000 -> savings_zone_start = $2,000
+    client.post(
+        "/api/finance/budgets",
+        headers=alex_hdr,
+        json={"category": "Groceries & Dining", "monthly_limit": 1600.0, "budget_month": "2026-11", "allow_rollover": 0},
+    )
+    client.post(
+        "/api/finance/budgets",
+        headers=alex_hdr,
+        json={"category": "Savings", "monthly_limit": 2000.0, "budget_month": "2026-11", "allow_rollover": 0, "category_type": "savings"},
+    )
+    # Spend $1,600 on living expenses (under $2,000 ceiling -> $400 leftover!)
+    client.post(
+        "/api/finance/transactions",
+        headers=alex_hdr,
+        json={"name": "Monthly Groceries", "amount": 1600.0, "date": "2026-11-10", "budget_month": "2026-11", "category": "Groceries & Dining"},
+    )
+    # Transfer $2,400 into Savings (month-end leftover transfer -> $400 over the $2,000 savings goal!)
+    client.post(
+        "/api/finance/transactions",
+        headers=alex_hdr,
+        json={"name": "Month-End Transfer to Savings", "amount": 2400.0, "date": "2026-11-28", "budget_month": "2026-11", "category": "Savings"},
+    )
+
+    summary = client.get("/api/finance/summary?month=2026-11", headers=alex_hdr).get_json()
+    assert summary["total_monthly_spent"] == 1600.0
+    assert summary["savings_category_contributed"] == 2400.0
+    assert summary["savings_goal_exceeded"] is True
+    assert summary["savings_goal_exceeded_amount"] == 400.0
+    assert summary["spent_dipping_into_savings"] is False
+    assert summary["spent_dipping_into_savings_amount"] == 0.0
+    assert summary["spent_exceeds_projected_income"] is False
+    assert summary["is_balanced_budget"] is True
+
+    # Now if actual living expenses genuinely cross $2,000 (add $600 -> $2,200 total), dipping warning MUST trigger!
+    client.post(
+        "/api/finance/transactions",
+        headers=alex_hdr,
+        json={"name": "Extra Dining", "amount": 600.0, "date": "2026-11-29", "budget_month": "2026-11", "category": "Groceries & Dining"},
+    )
+    summary_over = client.get("/api/finance/summary?month=2026-11", headers=alex_hdr).get_json()
+    assert summary_over["total_monthly_spent"] == 2200.0
+    assert summary_over["spent_dipping_into_savings"] is True
+    assert summary_over["spent_dipping_into_savings_amount"] == 200.0

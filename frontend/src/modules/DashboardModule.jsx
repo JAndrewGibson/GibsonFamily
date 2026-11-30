@@ -177,6 +177,9 @@ export default function DashboardModule({
   const projectedIncome = Number(summary.projected_monthly_income || 0);
   const totalBudget = Number(summary.total_monthly_budget || 0);
   const savingsBudget = Number(summary.savings_budget_limit || 0);
+  const savingsContributed = Number(summary.savings_category_contributed || 0);
+  const savingsGoalExceeded = Boolean(summary.savings_goal_exceeded);
+  const savingsGoalExceededAmt = Number(summary.savings_goal_exceeded_amount || 0);
   const expenseBudget = Number(
     summary.expense_budget_limit ?? Math.max(0, totalBudget - savingsBudget)
   );
@@ -375,7 +378,7 @@ export default function DashboardModule({
                   summary.spent_exceeds_projected_income
                     ? 'spent-over-income'
                     : summary.spent_dipping_into_savings ||
-                      (totalBudget > 0 && totalSpent > totalBudget)
+                      (expenseBudget > 0 && totalSpent > expenseBudget)
                     ? 'spent-warning'
                     : 'spent-healthy'
                 }`}
@@ -437,6 +440,18 @@ export default function DashboardModule({
             <span className="legend-swatch swatch-savings-grey" />
             Savings: <strong>${fmtMoney(savingsReserve)}</strong>
           </span>
+          {savingsContributed > 0 && (
+            <span className="legend-item">
+              <span className="legend-swatch swatch-actual-inc" />
+              Transferred to Savings:{' '}
+              <strong className="text-green">${fmtMoney(savingsContributed)}</strong>
+              {savingsGoalExceeded && (
+                <small className="text-green" style={{ marginLeft: '0.25rem', fontWeight: 700 }}>
+                  (+${fmtMoney(savingsGoalExceededAmt)} over goal 🎉)
+                </small>
+              )}
+            </span>
+          )}
           <span className="legend-item">
             <span className="legend-swatch swatch-projected-max" />
             Projected Max: <strong>${fmtMoney(projectedIncome)}</strong>

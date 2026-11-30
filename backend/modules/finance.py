@@ -4515,11 +4515,22 @@ def finance_summary():
         else:
             tx["is_category_tracked"] = tx.get("category") in tracked_cat_names
 
+    savings_category_gross = 0.0
+    savings_category_returns = 0.0
+    for cat_name_k, gross_val in spend_by_category.items():
+        if _resolve_category_type(cat_name_k, cat_type_map_summary) == "savings":
+            savings_category_gross += float(gross_val or 0.0)
+            savings_category_returns += float(returns_by_cat.get(cat_name_k, 0.0) or 0.0)
+    savings_category_gross = round(savings_category_gross, 2)
+    savings_category_returns = round(savings_category_returns, 2)
+    savings_category_contributed = round(max(0.0, savings_category_gross - savings_category_returns), 2)
+
     total_rollover_spent = round(
         sum(
             float(ro_info.get("spent_from_rollover", 0.0))
-            for ro_info in ro_by_cat.values()
+            for cat_k, ro_info in ro_by_cat.items()
             if ro_info.get("allow_rollover")
+            and _resolve_category_type(cat_k, cat_type_map_summary) != "savings"
         ),
         2,
     )
@@ -4585,6 +4596,15 @@ def finance_summary():
     projected_savings_reserve = round(savings_budget_limit + unallocated_projected_savings, 2)
     savings_zone_start = round(max(0.0, projected_monthly_income - projected_savings_reserve), 2)
 
+    savings_goal_exceeded = bool(
+        savings_budget_limit > 0 and savings_category_contributed > savings_budget_limit
+    )
+    savings_goal_exceeded_amount = (
+        round(max(0.0, savings_category_contributed - savings_budget_limit), 2)
+        if savings_goal_exceeded
+        else 0.0
+    )
+
     budget_exceeds_projected_income = bool(
         projected_monthly_income > 0 and total_budget_limit > projected_monthly_income
     )
@@ -4647,6 +4667,15 @@ def finance_summary():
         tx for tx in savings_month_transactions if not _is_gift_hidden_for_partner(tx, actor_id)
     ]
 
+    expense_budget_spent = round(
+        sum(
+            float(b["spent"])
+            for b in enriched_budgets
+            if not b.get("is_savings_category")
+        ),
+        2,
+    )
+
     return jsonify({
         "gift_addon_enabled": is_gift_addon_enabled(db),
         "starting_budget_month": starting_ym,
@@ -4667,6 +4696,9 @@ def finance_summary():
         "total_monthly_budget": round(total_budget_limit, 2),
         "expense_budget_limit": expense_budget_limit,
         "savings_budget_limit": savings_budget_limit,
+        "savings_category_contributed": savings_category_contributed,
+        "savings_goal_exceeded": savings_goal_exceeded,
+        "savings_goal_exceeded_amount": savings_goal_exceeded_amount,
         "projected_savings_reserve": projected_savings_reserve,
         "savings_zone_start": savings_zone_start,
         "budget_exceeds_projected_income": budget_exceeds_projected_income,
@@ -4689,7 +4721,7 @@ def finance_summary():
         "total_cc_payments_spent": total_cc_payments_spent,
         "cc_payment_spend_count": len(cc_payment_transactions),
         "total_transfers": total_transfers,
-        "budgeted_categories_spent": round(max(0.0, total_budget_spent - total_rollover_spent), 2),
+        "budgeted_categories_spent": round(max(0.0, expense_budget_spent - total_rollover_spent), 2),
         "total_monthly_income": total_monthly_income,
         "expected_monthly_income": expected_monthly_income,
         "previous_month_income": previous_month_income,
@@ -5297,8 +5329,11 @@ def finance_history():
     max_hist_ym = sorted_months[0] if sorted_months else current_ym
     hist_ro_data = _compute_rollover_data(db, max_hist_ym, all_txs, all_incomes, catalog_rows_hist)
     hist_ro_ledgers = hist_ro_data["ledgers"]
+    cat_type_map_hist = _get_category_type_map(db)
     rollover_spent_by_month = {}
     for cat_name, ledger_rows in hist_ro_ledgers.items():
+        if _resolve_category_type(cat_name, cat_type_map_hist) == "savings":
+            continue
         for lr in ledger_rows:
             m_key = lr["month"]
             rollover_spent_by_month[m_key] = round(
@@ -5361,6 +5396,7 @@ def finance_history():
             2,
         )
         allocated_to_savings_m = round(max(0.0, sav_gross_m - sav_ret_m), 2)
+        sav_cat_contributed = allocated_to_savings_m
 
         month_ret = returns_by_month.get(ym, 0.0)
         expense_ret_m = round(max(0.0, month_ret - sav_ret_m), 2)
@@ -5442,6 +5478,7 @@ def finance_history():
             "budget_month": ym,
             "total_spent": total_spent,
             "total_gross_spent": gross_spent,
+            "savings_category_contributed": sav_cat_contributed,
             "total_rollover_spent": month_ro_spent,
             "total_savings_spent": savings_spent,
             "savings_spend_count": len(savings_m_txs),
@@ -5932,7 +5969,6 @@ def create_transaction():
             return jsonify({"error": reveal_or_err}), 400
         gift_reveal_date = reveal_or_err
         gift_buyer_partner_id = int(actor["id"]) if actor else (int(partner_id) if partner_id else None)
-        is_savings_spend = 0
         is_cc_payment = 0
 
     if not is_savings_spend and not is_cc_payment and category.lower() != "split":
@@ -6111,7 +6147,7 @@ def update_transaction(tx_id: int):
 
     new_is_pending = (1 if data["is_pending"] else 0) if "is_pending" in data else existing["is_pending"]
 
-    # 4. Gift Surprise Handling
+    # 4. Gift Surprise Handling (works seamlessly with both regular categories AND Spent from Savings)
     actor = getattr(g, "current_partner", None)
     if "is_gift" in data:
         if bool(data["is_gift"]):
@@ -6129,7 +6165,6 @@ def update_transaction(tx_id: int):
                 if actor
                 else (existing["gift_buyer_partner_id"] or existing["partner_id"])
             )
-            new_is_savings_spend = 0
             new_is_cc_payment = 0
             new_is_split = 0
             db.execute("DELETE FROM transaction_splits WHERE transaction_id = ?", (tx_id,))
@@ -6141,7 +6176,7 @@ def update_transaction(tx_id: int):
         new_is_gift = int(existing["is_gift"] or 0)
         new_gift_reveal_date = existing["gift_reveal_date"]
         new_gift_buyer_partner_id = existing["gift_buyer_partner_id"]
-        if new_is_savings_spend or new_is_cc_payment:
+        if new_is_cc_payment:
             new_is_gift = 0
             new_gift_reveal_date = None
             new_gift_buyer_partner_id = None
@@ -6906,9 +6941,16 @@ def get_savings_analytics():
     ]
 
     savings_spends = []
+    today_iso_sav = date.today().isoformat()
     for tx in all_txs:
         tx["budget_month"] = tx["effective_budget_month"]
         tx["is_savings_spend"] = is_tx_savings_spend(tx)
+        tx["is_gift"] = bool(tx.get("is_gift"))
+        tx["gift_reveal_date"] = (tx.get("gift_reveal_date") or "").strip()[:10]
+        tx["gift_buyer_partner_id"] = tx.get("gift_buyer_partner_id")
+        tx["is_gift_revealed"] = bool(
+            tx["is_gift"] and tx["gift_reveal_date"] and today_iso_sav >= tx["gift_reveal_date"]
+        )
         if tx["is_savings_spend"] or (tx.get("account_id") in sav_acc_ids):
             eff_sav_acc_id = tx.get("savings_account_id") or (
                 tx.get("account_id") if tx.get("account_id") in sav_acc_ids else None
@@ -7191,6 +7233,12 @@ def get_savings_analytics():
         ),
     }
 
+    actor_sav = getattr(g, "current_partner", None)
+    actor_sav_id = actor_sav["id"] if actor_sav else None
+    visible_savings_spends = [
+        tx for tx in savings_spends if not _is_gift_hidden_for_partner(tx, actor_sav_id)
+    ]
+
     return jsonify({
         "starting_budget_month": starting_ym,
         "selected_month": selected_month,
@@ -7208,7 +7256,7 @@ def get_savings_analytics():
         "yearly_chronological": yearly_chron,
         "account_series": account_series,
         "savings_transfers": savings_transfers,
-        "savings_spends": savings_spends,
+        "savings_spends": visible_savings_spends,
     })
 
 
