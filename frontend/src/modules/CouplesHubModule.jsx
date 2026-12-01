@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Award,
   CheckSquare,
   Fingerprint,
   Gift,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../api';
 import InfoTip from '../components/InfoTip';
+import MonthRecapModal from '../components/MonthRecapModal';
 
 export function GroceriesSubModule({ activePartner, onDataChanged, syncVersion }) {
   const [groceries, setGroceries] = useState([]);
@@ -253,6 +255,9 @@ export function ModuleManagerSubModule({
   const [startMonthSavedMsg, setStartMonthSavedMsg] = useState('');
   const [giftAddonEnabled, setGiftAddonEnabled] = useState(false);
   const [togglingGiftAddon, setTogglingGiftAddon] = useState(false);
+  const [showCeremonyPreviewModal, setShowCeremonyPreviewModal] = useState(false);
+  const now = new Date();
+  const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 
   useEffect(() => {
     apiFetch('/api/finance/gift-addon')
@@ -444,21 +449,29 @@ export function ModuleManagerSubModule({
               </small>
             )}
           </form>
-          {onOpenPasskeyModal && (
             <div className="form-group" style={{ marginBottom: 0 }}>
               <label>WebAuthn Passkeys &amp; Biometric Lock</label>
-              <div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                {onOpenPasskeyModal && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={onOpenPasskeyModal}
+                  >
+                    <Fingerprint size={15} />
+                    Manage Passkeys ({activePartner?.passkeys?.length || 0})
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  onClick={onOpenPasskeyModal}
+                  onClick={() => setShowCeremonyPreviewModal(true)}
                 >
-                  <Fingerprint size={15} />
-                  Manage Passkeys ({activePartner?.passkeys?.length || 0})
+                  <Award size={15} />
+                  Preview recap (with badge ceremony)
                 </button>
               </div>
             </div>
-          )}
         </div>
       </div>
 
@@ -714,6 +727,15 @@ export function ModuleManagerSubModule({
             );
           })}
       </div>
+
+      {showCeremonyPreviewModal && (
+        <MonthRecapModal
+          isOpen={showCeremonyPreviewModal}
+          onClose={() => setShowCeremonyPreviewModal(false)}
+          selectedMonth={currentMonth}
+          previewCeremony
+        />
+      )}
     </div>
   );
 }

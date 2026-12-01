@@ -298,7 +298,7 @@ const SHAME_FX_COLORS = ['#ef4444', '#dc2626', '#f97316', '#991b1b', '#fca5a5', 
 const BALLOON_COLORS = ['#fbbf24', '#10b981', '#06b6d4', '#ec4899', '#818cf8', '#f43f5e', '#a855f7'];
 const STREAMER_COLORS = ['#fbbf24', '#10b981', '#ec4899', '#06b6d4', '#a855f7', '#f43f5e'];
 
-function RecapCelebrationFX({ burstKey, mode = 'positive', level = 1 }) {
+function RecapCelebrationFX({ burstKey, mode = 'positive', level = 1, cardNum = 1 }) {
   const fgCanvasRef = useRef(null);
   const bgCanvasRef = useRef(null);
   const particlesRef = useRef([]);
@@ -566,10 +566,10 @@ function RecapCelebrationFX({ burstKey, mode = 'positive', level = 1 }) {
     const timers = [];
     timers.push(
       setTimeout(() => {
-        spawnConfettiShower(w, h);
+        if (isShame || cardNum >= 2) spawnConfettiShower(w, h);
         spawnFireworkBurst(w * 0.22, h * 0.24, isShame ? '#ef4444' : '#fbbf24');
         spawnFireworkBurst(w * 0.78, h * 0.26, isShame ? '#f97316' : '#ec4899');
-        if (!isShame && lvl >= 2) spawnStreamer(w);
+        if (!isShame && cardNum >= 3) spawnStreamer(w);
         if (!isShame && lvl >= 3) spawnBalloon(w, h);
         if (!isShame && lvl >= 4) {
           spawnSparklerFountain(w * 0.14, h * 0.55, 18 + lvl * 3);
@@ -635,6 +635,590 @@ function RecapCelebrationFX({ burstKey, mode = 'positive', level = 1 }) {
         }}
       />
     </>
+  );
+}
+
+let _cachedRecapFlameSprite = null;
+function getRecapFlameSprite() {
+  if (_cachedRecapFlameSprite) return _cachedRecapFlameSprite;
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const gctx = c.getContext('2d');
+  const grad = gctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(254, 249, 195, 0.45)');
+  grad.addColorStop(0.35, 'rgba(251, 146, 60, 0.36)');
+  grad.addColorStop(0.7, 'rgba(220, 38, 38, 0.18)');
+  grad.addColorStop(1, 'rgba(220, 38, 38, 0)');
+  gctx.fillStyle = grad;
+  gctx.fillRect(0, 0, 64, 64);
+  _cachedRecapFlameSprite = c;
+  return c;
+}
+
+function BottomFireCanvas() {
+  const canvasRef = useRef(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !canvas.parentElement) return;
+    const ctx = canvas.getContext('2d');
+    const flameSprite = getRecapFlameSprite();
+    let rafId = null;
+
+    const resize = () => {
+      if (!canvas.parentElement) return;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    window.addEventListener('resize', resize);
+
+    const flames = [];
+    const embers = [];
+
+    const spawnFlame = (w, h) => {
+      const x = Math.random() * w;
+      const life = 0.7 + Math.random() * 0.65;
+      flames.push({
+        x,
+        y: h + 8,
+        vx: (Math.random() - 0.5) * 0.8,
+        vy: -(1.2 + Math.random() * 1.9),
+        r: 18 + Math.random() * 26,
+        life,
+        maxLife: life,
+        wobble: Math.random() * Math.PI * 2,
+        wobbleSpeed: 0.08 + Math.random() * 0.08,
+      });
+    };
+
+    const spawnEmber = (w, h) => {
+      embers.push({
+        x: Math.random() * w,
+        y: h - 4,
+        vx: (Math.random() - 0.5) * 1.3,
+        vy: -(1.6 + Math.random() * 2.4),
+        size: 1.2 + Math.random() * 1.8,
+        alpha: 0.95,
+        decay: 0.014 + Math.random() * 0.014,
+        wobble: Math.random() * Math.PI * 2,
+      });
+    };
+
+    const tick = () => {
+      if (!canvas.parentElement) return;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const w = rect.width;
+      const h = rect.height;
+
+      ctx.clearRect(0, 0, w, h);
+
+      const baseGrad = ctx.createLinearGradient(0, h, 0, h - 90);
+      baseGrad.addColorStop(0, 'rgba(234, 88, 12, 0.36)');
+      baseGrad.addColorStop(0.55, 'rgba(220, 38, 38, 0.14)');
+      baseGrad.addColorStop(1, 'rgba(220, 38, 38, 0)');
+      ctx.fillStyle = baseGrad;
+      ctx.fillRect(0, h - 90, w, 90);
+
+      for (let i = 0; i < 3; i++) spawnFlame(w, h);
+      if (Math.random() < 0.6) spawnEmber(w, h);
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      for (let i = flames.length - 1; i >= 0; i--) {
+        const f = flames[i];
+        f.wobble += f.wobbleSpeed;
+        f.x += f.vx + Math.sin(f.wobble) * 0.65;
+        f.y += f.vy;
+        f.life -= 0.024;
+        if (f.life <= 0) {
+          flames.splice(i, 1);
+          continue;
+        }
+        const t = f.life / f.maxLife;
+        const radius = f.r * (0.45 + 0.55 * t);
+        ctx.globalAlpha = t;
+        ctx.drawImage(flameSprite, f.x - radius, f.y - radius, radius * 2, radius * 2);
+      }
+
+      ctx.globalAlpha = 1;
+      for (let i = embers.length - 1; i >= 0; i--) {
+        const e = embers[i];
+        e.wobble += 0.12;
+        e.x += e.vx + Math.sin(e.wobble) * 0.55;
+        e.y += e.vy;
+        e.alpha -= e.decay;
+        if (e.alpha <= 0 || e.y < 0) {
+          embers.splice(i, 1);
+          continue;
+        }
+        ctx.fillStyle = `rgba(253, 224, 71, ${e.alpha})`;
+        ctx.fillRect(e.x - e.size, e.y - e.size, e.size * 2, e.size * 2);
+      }
+
+      ctx.restore();
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => {
+      window.removeEventListener('resize', resize);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, []);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', zIndex: 1 }}
+    />
+  );
+}
+
+function FullBorderFireCanvas() {
+  const canvasRef = useRef(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !canvas.parentElement) return;
+    const ctx = canvas.getContext('2d');
+    const flameSprite = getRecapFlameSprite();
+    let rafId = null;
+
+    const resize = () => {
+      if (!canvas.parentElement) return;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    window.addEventListener('resize', resize);
+
+    const flames = [];
+    const embers = [];
+
+    const spawnEdgeFlame = (w, h) => {
+      const edge = Math.random();
+      let x, y, vx, vy;
+      if (edge < 0.36) {
+        x = Math.random() * w;
+        y = h + 6;
+        vx = (Math.random() - 0.5) * 0.9;
+        vy = -(1.4 + Math.random() * 2.0);
+      } else if (edge < 0.62) {
+        x = -4;
+        y = Math.random() * h;
+        vx = 0.8 + Math.random() * 1.4;
+        vy = -(0.8 + Math.random() * 1.4);
+      } else if (edge < 0.88) {
+        x = w + 4;
+        y = Math.random() * h;
+        vx = -(0.8 + Math.random() * 1.4);
+        vy = -(0.8 + Math.random() * 1.4);
+      } else {
+        x = Math.random() * w;
+        y = -4;
+        vx = (Math.random() - 0.5) * 0.9;
+        vy = 0.7 + Math.random() * 1.3;
+      }
+      const life = 0.65 + Math.random() * 0.55;
+      flames.push({
+        x,
+        y,
+        vx,
+        vy,
+        r: 18 + Math.random() * 24,
+        life,
+        maxLife: life,
+        wobble: Math.random() * Math.PI * 2,
+        wobbleSpeed: 0.09 + Math.random() * 0.08,
+      });
+    };
+
+    const spawnEdgeEmber = (w, h) => {
+      const side = Math.random();
+      let x, y, vx, vy;
+      if (side < 0.4) {
+        x = Math.random() * w;
+        y = h - 4;
+        vx = (Math.random() - 0.5) * 1.5;
+        vy = -(1.8 + Math.random() * 2.5);
+      } else if (side < 0.7) {
+        x = 4;
+        y = Math.random() * h;
+        vx = 1.0 + Math.random() * 1.6;
+        vy = -(1.0 + Math.random() * 1.8);
+      } else {
+        x = w - 4;
+        y = Math.random() * h;
+        vx = -(1.0 + Math.random() * 1.6);
+        vy = -(1.0 + Math.random() * 1.8);
+      }
+      embers.push({
+        x,
+        y,
+        vx,
+        vy,
+        size: 1.2 + Math.random() * 2.0,
+        alpha: 0.95,
+        decay: 0.015 + Math.random() * 0.015,
+        wobble: Math.random() * Math.PI * 2,
+      });
+    };
+
+    const tick = () => {
+      if (!canvas.parentElement) return;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const w = rect.width;
+      const h = rect.height;
+
+      ctx.clearRect(0, 0, w, h);
+
+      for (let i = 0; i < 6; i++) spawnEdgeFlame(w, h);
+      if (Math.random() < 0.75) spawnEdgeEmber(w, h);
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      for (let i = flames.length - 1; i >= 0; i--) {
+        const f = flames[i];
+        f.wobble += f.wobbleSpeed;
+        f.x += f.vx + Math.sin(f.wobble) * 0.55;
+        f.y += f.vy;
+        f.life -= 0.027;
+        if (f.life <= 0) {
+          flames.splice(i, 1);
+          continue;
+        }
+        const t = f.life / f.maxLife;
+        const radius = f.r * (0.45 + 0.55 * t);
+        ctx.globalAlpha = t;
+        ctx.drawImage(flameSprite, f.x - radius, f.y - radius, radius * 2, radius * 2);
+      }
+
+      ctx.globalAlpha = 1;
+      for (let i = embers.length - 1; i >= 0; i--) {
+        const e = embers[i];
+        e.wobble += 0.12;
+        e.x += e.vx + Math.sin(e.wobble) * 0.5;
+        e.y += e.vy;
+        e.alpha -= e.decay;
+        if (e.alpha <= 0 || e.y < -10 || e.x < -10 || e.x > w + 10) {
+          embers.splice(i, 1);
+          continue;
+        }
+        ctx.fillStyle = `rgba(253, 224, 71, ${e.alpha})`;
+        ctx.fillRect(e.x - e.size, e.y - e.size, e.size * 2, e.size * 2);
+      }
+
+      ctx.restore();
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => {
+      window.removeEventListener('resize', resize);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, []);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', zIndex: 43 }}
+    />
+  );
+}
+
+function FullScreenFireworksCanvas({ active }) {
+  const canvasRef = useRef(null);
+  const sparksRef = useRef([]);
+  const rafRef = useRef(null);
+
+  useEffect(() => {
+    if (!active) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+
+    const resize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      canvas.width = window.innerWidth * dpr;
+      canvas.height = window.innerHeight * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    window.addEventListener('resize', resize);
+
+    const spawnBurst = () => {
+      if (sparksRef.current.length > 220) return;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const cx = w * (0.08 + Math.random() * 0.84);
+      const cy = h * (0.08 + Math.random() * 0.68);
+      const color = FX_COLORS[Math.floor(Math.random() * FX_COLORS.length)];
+      const count = 26 + Math.floor(Math.random() * 14);
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.2;
+        const speed = 2.4 + Math.random() * 5.2;
+        sparksRef.current.push({
+          x: cx,
+          y: cy,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          gravity: 0.065,
+          drag: 0.965,
+          alpha: 1,
+          decay: 0.011 + Math.random() * 0.008,
+          size: 2.0 + Math.random() * 2.4,
+          color: Math.random() > 0.22 ? color : '#ffffff',
+          trail: [],
+        });
+      }
+    };
+
+    const loop = () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      ctx.clearRect(0, 0, w, h);
+
+      const list = sparksRef.current;
+      for (let i = list.length - 1; i >= 0; i--) {
+        const p = list[i];
+        p.vx *= p.drag;
+        p.vy = p.vy * p.drag + p.gravity;
+        p.x += p.vx;
+        p.y += p.vy;
+        p.alpha -= p.decay;
+        if (p.alpha <= 0 || p.y > h + 30) {
+          list.splice(i, 1);
+          continue;
+        }
+        p.trail.push({ x: p.x, y: p.y });
+        if (p.trail.length > 6) p.trail.shift();
+
+        ctx.globalAlpha = Math.max(0, p.alpha);
+        if (p.trail.length > 1) {
+          ctx.beginPath();
+          ctx.moveTo(p.trail[0].x, p.trail[0].y);
+          for (let t = 1; t < p.trail.length; t++) ctx.lineTo(p.trail[t].x, p.trail[t].y);
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = p.size * 0.85;
+          ctx.lineCap = 'round';
+          ctx.stroke();
+        }
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      rafRef.current = requestAnimationFrame(loop);
+    };
+
+    spawnBurst();
+    spawnBurst();
+    const interval = setInterval(() => {
+      spawnBurst();
+      if (Math.random() > 0.45) spawnBurst();
+    }, 480);
+
+    rafRef.current = requestAnimationFrame(loop);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('resize', resize);
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      sparksRef.current = [];
+    };
+  }, [active]);
+
+  if (!active) return null;
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      style={{
+        position: 'fixed',
+        inset: 0,
+        width: '100vw',
+        height: '100vh',
+        pointerEvents: 'none',
+        zIndex: 3,
+      }}
+    />
+  );
+}
+
+function FullScreenRainCanvas({ active, includeConfetti, includeMoneySymbols }) {
+  const canvasRef = useRef(null);
+  const itemsRef = useRef([]);
+  const rafRef = useRef(null);
+  const flagsRef = useRef({ includeConfetti, includeMoneySymbols });
+
+  useEffect(() => {
+    flagsRef.current = { includeConfetti, includeMoneySymbols };
+  }, [includeConfetti, includeMoneySymbols]);
+
+  useEffect(() => {
+    if (!active) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+
+    const resize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      canvas.width = window.innerWidth * dpr;
+      canvas.height = window.innerHeight * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    window.addEventListener('resize', resize);
+
+    const diamondSprite = document.createElement('canvas');
+    diamondSprite.width = 48;
+    diamondSprite.height = 48;
+    const dctx = diamondSprite.getContext('2d');
+    dctx.font = '34px sans-serif';
+    dctx.textAlign = 'center';
+    dctx.textBaseline = 'middle';
+    dctx.fillText('💎', 24, 24);
+
+    const moneySprite = document.createElement('canvas');
+    moneySprite.width = 48;
+    moneySprite.height = 48;
+    const mctx = moneySprite.getContext('2d');
+    mctx.font = '900 34px Inter, sans-serif';
+    mctx.textAlign = 'center';
+    mctx.textBaseline = 'middle';
+    const mgrad = mctx.createLinearGradient(10, 6, 38, 42);
+    mgrad.addColorStop(0, '#bbf7d0');
+    mgrad.addColorStop(0.5, '#22c55e');
+    mgrad.addColorStop(1, '#15803d');
+    mctx.lineWidth = 4;
+    mctx.strokeStyle = 'rgba(6, 78, 59, 0.85)';
+    mctx.strokeText('$', 24, 25);
+    mctx.fillStyle = mgrad;
+    mctx.fillText('$', 24, 25);
+
+    const spawnItem = (w) => {
+      const { includeConfetti: hasConfetti, includeMoneySymbols: hasMoney } = flagsRef.current;
+      const roll = Math.random();
+      let kind = 'diamond';
+      if (hasMoney && roll < 0.36) {
+        kind = 'money';
+      } else if (hasConfetti && roll < (hasMoney ? 0.68 : 0.45)) {
+        kind = 'confetti';
+      }
+
+      if (kind === 'confetti') {
+        itemsRef.current.push({
+          kind: 'confetti',
+          x: Math.random() * w,
+          y: -16,
+          vx: (Math.random() - 0.5) * 1.4,
+          vy: 2.4 + Math.random() * 2.5,
+          w: 8 + Math.random() * 4,
+          h: 5 + Math.random() * 4,
+          rot: Math.random() * Math.PI * 2,
+          vRot: (Math.random() - 0.5) * 0.14,
+          wobble: Math.random() * Math.PI * 2,
+          color: FX_COLORS[Math.floor(Math.random() * FX_COLORS.length)],
+        });
+      } else if (kind === 'money') {
+        itemsRef.current.push({
+          kind: 'money',
+          x: Math.random() * w,
+          y: -24,
+          vx: (Math.random() - 0.5) * 0.9,
+          vy: 2.9 + Math.random() * 2.4,
+          size: 30 + Math.random() * 14,
+          rot: (Math.random() - 0.5) * 0.6,
+          vRot: (Math.random() - 0.5) * 0.04,
+        });
+      } else {
+        itemsRef.current.push({
+          kind: 'diamond',
+          x: Math.random() * w,
+          y: -26,
+          vx: (Math.random() - 0.5) * 0.8,
+          vy: 2.6 + Math.random() * 2.5,
+          size: 26 + Math.random() * 12,
+          rot: (Math.random() - 0.5) * 0.4,
+          vRot: (Math.random() - 0.5) * 0.03,
+        });
+      }
+    };
+
+    const loop = () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      ctx.clearRect(0, 0, w, h);
+
+      if (itemsRef.current.length < 72) {
+        spawnItem(w);
+      }
+
+      const list = itemsRef.current;
+      for (let i = list.length - 1; i >= 0; i--) {
+        const p = list[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.rot += p.vRot;
+        if (p.y > h + 40) {
+          list.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        if (p.kind === 'confetti') {
+          p.wobble += 0.09;
+          ctx.scale(Math.cos(p.wobble), 1);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        } else if (p.kind === 'money') {
+          ctx.drawImage(moneySprite, -p.size / 2, -p.size / 2, p.size, p.size);
+        } else {
+          ctx.drawImage(diamondSprite, -p.size / 2, -p.size / 2, p.size, p.size);
+        }
+        ctx.restore();
+      }
+
+      rafRef.current = requestAnimationFrame(loop);
+    };
+
+    rafRef.current = requestAnimationFrame(loop);
+    return () => {
+      window.removeEventListener('resize', resize);
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      itemsRef.current = [];
+    };
+  }, [active]);
+
+  if (!active) return null;
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      style={{
+        position: 'fixed',
+        inset: 0,
+        width: '100vw',
+        height: '100vh',
+        pointerEvents: 'none',
+        zIndex: 4,
+      }}
+    />
   );
 }
 
@@ -902,6 +1486,7 @@ export default function MonthRecapModal({
   onClose,
   selectedMonth,
   onReopenMonth,
+  previewCeremony = false,
 }) {
   const [loading, setLoading] = useState(true);
   const [recap, setRecap] = useState(null);
@@ -909,11 +1494,13 @@ export default function MonthRecapModal({
   const [isPlaying, setIsPlaying] = useState(true);
   const [badgeFilter, setBadgeFilter] = useState('all');
   const [showBackOnTrack, setShowBackOnTrack] = useState(false);
-  const [ceremonyPhase, setCeremonyPhase] = useState('done'); // 'intro' | 'slam' | 'collapsing' | 'done'
+  const [ceremonyPhase, setCeremonyPhase] = useState('done'); // 'dimming' | 'intro' | 'slam' | 'collapsing' | 'done'
   const [ceremonyMode, setCeremonyMode] = useState('positive'); // 'positive' | 'shame'
   const [chainShameAfter, setChainShameAfter] = useState(false);
   const [slamIndex, setSlamIndex] = useState(0);
   const [fxBurstKey, setFxBurstKey] = useState(0);
+  const [gridSlamCount, setGridSlamCount] = useState(0);
+  const originalThemeRef = useRef(null);
   const timerRef = useRef(null);
 
   const loadRecap = async () => {
@@ -958,12 +1545,14 @@ export default function MonthRecapModal({
   const pendingBadgesList = recap?.month_pending_badges || badgeShowroom.filter((b) => !b.unlocked && b.pending_unlock);
   const monthUnlockedBadges = recap?.is_closed
     ? (recap?.month_unlocked_badges || [])
-    : [];
+    : previewCeremony
+      ? pendingBadgesList
+      : [];
   const slideEightBadges = recap?.is_closed ? monthUnlockedBadges : pendingBadgesList;
   const unlockedPositiveList = monthUnlockedBadges.filter((b) => !b.is_shame);
   const unlockedShameList = monthUnlockedBadges.filter((b) => b.is_shame);
   const ceremonyList = ceremonyMode === 'shame' ? unlockedShameList : unlockedPositiveList;
-  const activeLevel = ceremonyPhase === 'done' || ceremonyPhase === 'intro' ? 0 : Math.min(5, slamIndex + 1);
+  const activeLevel = ceremonyPhase === 'done' || ceremonyPhase === 'intro' || ceremonyPhase === 'dimming' ? 0 : Math.min(5, slamIndex + 1);
   const isFadingOut = ceremonyPhase === 'collapsing';
 
   const startCeremony = (mode, chainShame = false) => {
@@ -972,13 +1561,70 @@ export default function MonthRecapModal({
     setCeremonyMode(mode);
     setChainShameAfter(chainShame);
     setSlamIndex(0);
-    if (targetList.length > 1) {
+    setGridSlamCount(0);
+
+    const root = document.documentElement;
+    if (!originalThemeRef.current) {
+      originalThemeRef.current = root.getAttribute('data-theme') || 'dark';
+    }
+    if (originalThemeRef.current !== 'dark' && mode === 'positive') {
+      setCeremonyPhase('dimming');
+    } else if (targetList.length > 1) {
       setCeremonyPhase('intro');
     } else {
       setCeremonyPhase('slam');
       setFxBurstKey((k) => k + 1);
     }
   };
+
+  // Force dark mode during the ceremony; restore user's original theme over 2s once done/closed
+  useEffect(() => {
+    const root = document.documentElement;
+    if (!isOpen || slideIndex !== 7) {
+      root.classList.remove('ceremony-theme-dimming');
+      root.classList.remove('ceremony-theme-restoring');
+      if (originalThemeRef.current) {
+        root.setAttribute('data-theme', originalThemeRef.current);
+        originalThemeRef.current = null;
+      }
+      return;
+    }
+
+    if (ceremonyPhase === 'dimming') {
+      root.classList.remove('ceremony-theme-restoring');
+      root.classList.remove('ceremony-theme-dimming');
+      root.setAttribute('data-theme', originalThemeRef.current || 'light');
+      const t = setTimeout(() => {
+        root.classList.add('ceremony-theme-dimming');
+        void root.offsetHeight;
+        root.setAttribute('data-theme', 'dark');
+      }, 60);
+      return () => clearTimeout(t);
+    }
+
+    root.classList.remove('ceremony-theme-dimming');
+    if (ceremonyPhase === 'done') {
+      const orig = originalThemeRef.current;
+      if (orig && orig !== 'dark') {
+        root.classList.add('ceremony-theme-restoring');
+        void root.offsetHeight;
+        root.setAttribute('data-theme', orig);
+        const restoreTimer = setTimeout(() => {
+          root.classList.remove('ceremony-theme-restoring');
+          originalThemeRef.current = null;
+        }, 2100);
+        return () => clearTimeout(restoreTimer);
+      }
+      root.classList.remove('ceremony-theme-restoring');
+      if (orig) {
+        root.setAttribute('data-theme', orig);
+        originalThemeRef.current = null;
+      }
+    } else {
+      root.classList.remove('ceremony-theme-restoring');
+      root.setAttribute('data-theme', 'dark');
+    }
+  }, [isOpen, slideIndex, ceremonyPhase]);
 
   // Trigger Gamified Badge Slam Ceremony & Fireworks when entering Slide 8 (slideIndex === 7)
   useEffect(() => {
@@ -995,8 +1641,19 @@ export default function MonthRecapModal({
     }
   }, [isOpen, loading, slideIndex, monthUnlockedBadges.length, unlockedPositiveList.length, unlockedShameList.length]);
 
-  // Step through intro -> unlocked badges crashing down -> smooth 1.5s collapse & fade-out
+  // Step through dimming -> intro -> unlocked badges crashing down -> smooth 1.5s collapse & fade-out
   useEffect(() => {
+    if (ceremonyPhase === 'dimming') {
+      const dimTimer = setTimeout(() => {
+        if (ceremonyList.length > 1) {
+          setCeremonyPhase('intro');
+        } else {
+          setCeremonyPhase('slam');
+          setFxBurstKey((k) => k + 1);
+        }
+      }, 5000);
+      return () => clearTimeout(dimTimer);
+    }
     if (ceremonyPhase === 'intro') {
       const introTimer = setTimeout(() => {
         setCeremonyPhase('slam');
@@ -1006,6 +1663,8 @@ export default function MonthRecapModal({
       return () => clearTimeout(introTimer);
     }
     if (ceremonyPhase === 'slam' && ceremonyList.length > 0) {
+      const isFinalCard = slamIndex === ceremonyList.length - 1;
+      const durationMs = isFinalCard ? 4600 : slamIndex >= 14 ? 4200 : 2800;
       const stepTimer = setTimeout(() => {
         if (slamIndex < ceremonyList.length - 1) {
           setSlamIndex((prev) => prev + 1);
@@ -1013,7 +1672,7 @@ export default function MonthRecapModal({
         } else {
           setCeremonyPhase('collapsing');
         }
-      }, 2800);
+      }, durationMs);
       return () => clearTimeout(stepTimer);
     }
     if (ceremonyPhase === 'collapsing') {
@@ -1021,6 +1680,7 @@ export default function MonthRecapModal({
         if (ceremonyMode === 'positive' && chainShameAfter && unlockedShameList.length > 0) {
           startCeremony('shame', false);
         } else {
+          setGridSlamCount(0);
           setCeremonyPhase('done');
           setChainShameAfter(false);
         }
@@ -1028,6 +1688,19 @@ export default function MonthRecapModal({
       return () => clearTimeout(collapseTimer);
     }
   }, [ceremonyPhase, slamIndex, ceremonyList.length, ceremonyMode, chainShameAfter, unlockedShameList.length]);
+
+  // Rapid-fire slam each badge card onto the final grid one at a time
+  useEffect(() => {
+    if (!isOpen || slideIndex !== 7 || ceremonyPhase !== 'done') {
+      setGridSlamCount(0);
+      return;
+    }
+    if (gridSlamCount >= slideEightBadges.length) return;
+    const rapidTimer = setTimeout(() => {
+      setGridSlamCount((c) => c + 1);
+    }, 75);
+    return () => clearTimeout(rapidTimer);
+  }, [isOpen, slideIndex, ceremonyPhase, gridSlamCount, slideEightBadges.length]);
 
   // Keyboard navigation
   useEffect(() => {
@@ -1079,15 +1752,65 @@ export default function MonthRecapModal({
   const monthNameOnly =
     recap?.month_name || (recap?.month_label ? recap.month_label.split(' ')[0] : 'Month');
 
+  const onSlideSevenWithCeremony = slideIndex === 7 && monthUnlockedBadges.length > 0;
   const isShameCeremonyActive =
-    slideIndex === 7 &&
+    onSlideSevenWithCeremony &&
     ceremonyMode === 'shame' &&
     (ceremonyPhase === 'intro' || ceremonyPhase === 'slam');
-  const isPositiveChampionActive =
-    slideIndex === 7 &&
+  const isRainbowChampionActive =
+    onSlideSevenWithCeremony &&
     ceremonyMode === 'positive' &&
     ceremonyPhase === 'slam' &&
-    activeLevel >= 3;
+    slamIndex >= 8;
+  const isPositiveChampionActive =
+    onSlideSevenWithCeremony &&
+    ceremonyMode === 'positive' &&
+    ceremonyPhase === 'slam' &&
+    slamIndex >= 3 &&
+    !isRainbowChampionActive;
+  const isBottomFire =
+    onSlideSevenWithCeremony &&
+    (ceremonyPhase === 'slam' || ceremonyPhase === 'collapsing') &&
+    ceremonyMode === 'positive' &&
+    slamIndex >= 4;
+  const isFullBorderFire =
+    onSlideSevenWithCeremony &&
+    (ceremonyPhase === 'slam' || ceremonyPhase === 'collapsing') &&
+    ceremonyMode === 'positive' &&
+    slamIndex >= 15;
+  const isFullScreenFireworks =
+    onSlideSevenWithCeremony &&
+    ceremonyPhase === 'slam' &&
+    ceremonyMode === 'positive' &&
+    slamIndex >= 10;
+  const isPageSearchlights =
+    onSlideSevenWithCeremony &&
+    (ceremonyPhase === 'slam' || ceremonyPhase === 'collapsing') &&
+    ceremonyMode === 'positive' &&
+    slamIndex >= 6;
+  const isDiamondRain =
+    onSlideSevenWithCeremony &&
+    (ceremonyPhase === 'slam' || ceremonyPhase === 'collapsing') &&
+    ceremonyMode === 'positive' &&
+    slamIndex >= 12;
+  const isRainConfetti = slamIndex >= 13;
+  const isRainMoneySymbols = slamIndex >= 15;
+  const isDoubleSpinCard =
+    onSlideSevenWithCeremony &&
+    ceremonyPhase === 'slam' &&
+    slamIndex >= 14;
+
+  const shakeRatio = Math.min(1, slamIndex / 14);
+  const shakePx = (1.5 + shakeRatio * 8.5).toFixed(2);
+  const shakeDeg = (0.2 + shakeRatio * 1.35).toFixed(2);
+  const cardShakeClass =
+    onSlideSevenWithCeremony && ceremonyPhase === 'slam'
+      ? slamIndex % 2 === 0
+        ? 'recap-card-shake-a'
+        : 'recap-card-shake-b'
+      : '';
+  const isCeremonyMobileFloating = onSlideSevenWithCeremony && ceremonyPhase !== 'done';
+  const isCeremonyGlass = onSlideSevenWithCeremony && ceremonyPhase !== 'done' && ceremonyPhase !== 'dimming';
 
   return (
     <div
@@ -1097,34 +1820,50 @@ export default function MonthRecapModal({
         zIndex: 1100,
       }}
     >
-      <div
-        className={`month-recap-container ${ceremonyPhase === 'slam'
-          ? ceremonyMode === 'shame'
-            ? 'recap-slam-shake shame-shake'
-            : 'recap-slam-shake'
-          : ''
-          } ${isShameCeremonyActive ? 'shame-mode-active' : ''} ${isPositiveChampionActive ? 'positive-champion-active' : ''
-          }`}
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          width: 'min(94vw, 540px)',
-          minHeight: '620px',
-          maxHeight: '92vh',
-          borderRadius: '24px',
-          overflow: 'hidden',
-          display: 'flex',
-          flexDirection: 'column',
-          position: 'relative',
-          background: 'var(--bg-card)',
-        }}
-      >
-        {slideIndex === 7 && monthUnlockedBadges.length > 0 && (
-          <RecapCelebrationFX
-            burstKey={fxBurstKey}
-            mode={ceremonyMode}
-            level={Math.max(1, activeLevel)}
-          />
-        )}
+      {isPageSearchlights && (
+        <div className={`page-searchlights-layer ${isFadingOut ? 'is-fading-out' : ''}`} aria-hidden="true">
+          <div className="page-searchlight-beam is-left" />
+          <div className="page-searchlight-beam is-right" />
+        </div>
+      )}
+      <FullScreenFireworksCanvas active={isFullScreenFireworks} />
+      <FullScreenRainCanvas
+        active={isDiamondRain}
+        includeConfetti={isRainConfetti}
+        includeMoneySymbols={isRainMoneySymbols}
+      />
+      <div style={{ position: 'relative', zIndex: 10 }}>
+        {isRainbowChampionActive && <div className="rainbow-outer-aura" aria-hidden="true" />}
+        <div
+          className={`month-recap-container ${isCeremonyMobileFloating ? 'ceremony-mobile-floating' : ''} ${isCeremonyGlass ? 'ceremony-glass-active' : ''} ${cardShakeClass} ${isDoubleSpinCard ? 'recap-card-shake-delayed' : ''} ${ceremonyPhase === 'slam' && ceremonyMode === 'shame' ? 'shame-shake' : ''
+            } ${isShameCeremonyActive ? 'shame-mode-active' : ''} ${isPositiveChampionActive ? 'positive-champion-active' : ''
+            } ${isRainbowChampionActive ? 'rainbow-champion-active' : ''}`}
+          onClick={(e) => e.stopPropagation()}
+          style={{
+            '--shake-px': `${shakePx}px`,
+            '--shake-deg': `${shakeDeg}deg`,
+            width: 'min(94vw, 540px)',
+            minHeight: '620px',
+            maxHeight: '92vh',
+            borderRadius: '24px',
+            overflow: 'hidden',
+            display: 'flex',
+            flexDirection: 'column',
+            position: 'relative',
+            zIndex: 10,
+            background: 'var(--bg-card)',
+          }}
+        >
+          {isRainbowChampionActive && <div className="rainbow-border-ring" aria-hidden="true" />}
+          {isFullBorderFire && <FullBorderFireCanvas />}
+          {onSlideSevenWithCeremony && (
+            <RecapCelebrationFX
+              burstKey={fxBurstKey}
+              mode={ceremonyMode}
+              level={Math.max(1, activeLevel)}
+              cardNum={slamIndex + 1}
+            />
+          )}
         {slideIndex === 7 && ceremonyMode === 'shame' && activeLevel > 0 && (
           <ShameBackdropOverlay level={activeLevel} isFadingOut={isFadingOut} />
         )}
@@ -1976,81 +2715,97 @@ export default function MonthRecapModal({
                 {/* SLIDE 7: Badges Unlocked This Month & Gamified Badge Slam Ceremony */}
                 {slideIndex === 7 && (
                   <div key="slide-7" style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-                    <div className="recap-panel-enter" style={{ textAlign: 'center' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-                        <h2 style={{ margin: 0, fontSize: '1.55rem', fontWeight: 800 }}>
-                          {recap?.is_closed ? 'Badges Unlocked' : 'Badges Pending Close'}
-                        </h2>
-                        {monthUnlockedBadges.length > 0 && ceremonyPhase === 'done' && (
-                          <button
-                            type="button"
-                            className="btn-icon-subtle"
-                            style={{
-                              width: '30px',
-                              height: '30px',
-                              borderRadius: '50%',
-                              border: '1px solid rgba(251, 191, 36, 0.45)',
-                              color: 'var(--amber)',
-                              background: 'rgba(251, 191, 36, 0.1)',
-                            }}
-                            title="Replay Unlock Ceremony"
-                            aria-label="Replay Unlock Ceremony"
-                            onClick={() => {
-                              if (unlockedPositiveList.length > 0) {
-                                startCeremony('positive', unlockedShameList.length > 0);
-                              } else if (unlockedShameList.length > 0) {
-                                startCeremony('shame', false);
-                              }
-                            }}
-                          >
-                            <RotateCcw size={14} />
-                          </button>
-                        )}
+                    {(!recap?.is_closed || (monthUnlockedBadges.length > 0 && ceremonyPhase === 'done')) && (
+                      <div className="recap-panel-enter" style={{ textAlign: 'center' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+                          {!recap?.is_closed && (
+                            <h2 style={{ margin: 0, fontSize: '1.55rem', fontWeight: 800 }}>
+                              Badges Pending Close
+                            </h2>
+                          )}
+                          {monthUnlockedBadges.length > 0 && ceremonyPhase === 'done' && (
+                            <button
+                              type="button"
+                              className="btn-icon-subtle"
+                              style={{
+                                width: '30px',
+                                height: '30px',
+                                borderRadius: '50%',
+                                border: '1px solid rgba(251, 191, 36, 0.45)',
+                                color: 'var(--amber)',
+                                background: 'rgba(251, 191, 36, 0.1)',
+                              }}
+                              title="Replay Unlock Ceremony"
+                              aria-label="Replay Unlock Ceremony"
+                              onClick={() => {
+                                if (unlockedPositiveList.length > 0) {
+                                  startCeremony('positive', unlockedShameList.length > 0);
+                                } else if (unlockedShameList.length > 0) {
+                                  startCeremony('shame', false);
+                                }
+                              }}
+                            >
+                              <RotateCcw size={14} />
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </div>
+                    )}
 
-                    {/* Pre-Badge Searchlight Intro (only if > 1 badge unlocked in active ceremony) */}
-                    {ceremonyPhase === 'intro' && (
+                    {/* Pre-Badge Searchlight Intro (and 5s Dim-to-Dark stage when starting from Light Mode) */}
+                    {(ceremonyPhase === 'dimming' || ceremonyPhase === 'intro') && (
                       <div className={`badge-slam-stage badge-ceremony-intro ${ceremonyMode === 'shame' ? 'is-shame' : ''}`}>
                         <div className={`searchlight-beam searchlight-left ${ceremonyMode === 'shame' ? 'is-shame' : ''}`} />
                         <div className={`searchlight-beam searchlight-right ${ceremonyMode === 'shame' ? 'is-shame' : ''}`} />
-                        <div className={`ceremony-intro-text ${ceremonyMode === 'shame' ? 'is-shame' : ''}`}>
-                          {ceremonyMode === 'shame'
-                            ? `🚨 ${unlockedShameList.length} Wall of Shame badges triggered!`
-                            : `${unlockedPositiveList.length} badges earned this month!`}
-                        </div>
+                        {ceremonyPhase === 'intro' && (
+                          <div className={`ceremony-intro-text ${ceremonyMode === 'shame' ? 'is-shame' : ''}`}>
+                            {ceremonyMode === 'shame'
+                              ? '🚨 Wall of Shame badges triggered!'
+                              : 'Badges earned this month!'}
+                          </div>
+                        )}
                       </div>
                     )}
 
                     {/* Gamified Badge Crashing Down & Locking-In Stage */}
                     {(ceremonyPhase === 'slam' || ceremonyPhase === 'collapsing') && ceremonyList[slamIndex] && (
-                      <div
-                        key={`slam-stage-${ceremonyMode}-${ceremonyList[slamIndex].id}-${slamIndex}`}
-                        className={`badge-slam-stage ${ceremonyMode === 'shame' ? 'is-shame' : ''} ${ceremonyPhase === 'collapsing' ? 'is-collapsing' : ''}`}
-                      >
-                        <div className={`badge-shockwave-ring ${ceremonyMode === 'shame' ? 'is-shame' : ''}`} />
-                        <div className={`badge-crash-icon ${ceremonyMode === 'shame' ? 'is-shame' : ''}`}>
-                          {ceremonyList[slamIndex].emoji || (ceremonyMode === 'shame' ? '🚨' : '🏆')}
-                        </div>
-                        <div className="badge-slam-copy">
+                      <div style={{ position: 'relative', flexShrink: 0 }}>
+                        {ceremonyPhase === 'slam' && slamIndex >= 2 && (
                           <div
-                            style={{
-                              fontSize: '1.35rem',
-                              fontWeight: 900,
-                              color: ceremonyMode === 'shame' ? '#fecaca' : '#fff',
-                              marginTop: '0.55rem',
-                            }}
+                            key={`combo-${ceremonyMode}-${slamIndex}`}
+                            className={`badge-combo-counter ${ceremonyMode === 'shame' ? 'is-shame' : ''}`}
                           >
-                            {ceremonyList[slamIndex].title}
-                            {ceremonyList[slamIndex].is_repeatable && ceremonyList[slamIndex].times_earned > 0
-                              ? ` ×${ceremonyList[slamIndex].times_earned}`
-                              : ''}
+                            ×{slamIndex + 1}
+                          </div>
+                        )}
+                        <div
+                          key={`slam-stage-${ceremonyMode}-${ceremonyList[slamIndex].id}-${slamIndex}`}
+                          className={`badge-slam-stage ${ceremonyMode === 'shame' ? 'is-shame' : ''} ${ceremonyPhase === 'collapsing' ? 'is-collapsing' : ''}`}
+                        >
+                          <div className={`badge-shockwave-ring ${ceremonyMode === 'shame' ? 'is-shame' : ''}`} />
+                          <div className={`badge-crash-icon ${ceremonyMode === 'shame' ? 'is-shame' : ''} ${isDoubleSpinCard ? 'badge-card-double-spin' : ''}`}>
+                            {ceremonyList[slamIndex].emoji || (ceremonyMode === 'shame' ? '🚨' : '🏆')}
+                          </div>
+                          <div className="badge-slam-copy">
+                            <div
+                              style={{
+                                fontSize: '1.35rem',
+                                fontWeight: 900,
+                                color: ceremonyMode === 'shame' ? '#fecaca' : '#fff',
+                                marginTop: '0.55rem',
+                              }}
+                            >
+                              {ceremonyList[slamIndex].title}
+                              {ceremonyList[slamIndex].is_repeatable && ceremonyList[slamIndex].times_earned > 0
+                                ? ` ×${ceremonyList[slamIndex].times_earned}`
+                                : ''}
+                            </div>
                           </div>
                         </div>
                       </div>
                     )}
 
-                    {slideEightBadges.some((b) => b.is_shame) && (
+                    {ceremonyPhase === 'done' && slideEightBadges.some((b) => b.is_shame) && (
                       <div style={{ textAlign: 'center', marginTop: '-0.15rem' }}>
                         <button
                           type="button"
@@ -2072,167 +2827,292 @@ export default function MonthRecapModal({
                       </div>
                     )}
 
-                    {slideEightBadges.length === 0 ? (
+                    {/* During Ceremony (after intro): Single Stacked Card View right below the Hero */}
+                    {onSlideSevenWithCeremony && (ceremonyPhase === 'slam' || ceremonyPhase === 'collapsing') && ceremonyList[slamIndex] ? (
                       <div
-                        className="recap-panel-enter recap-delay-1"
                         style={{
-                          background: 'var(--bg-panel)',
-                          border: '1px solid var(--border)',
-                          borderRadius: '16px',
-                          padding: '1.75rem 1.25rem',
-                          textAlign: 'center',
-                          color: 'var(--text-muted)',
-                          fontSize: '0.86rem',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          gap: '0.75rem',
+                          marginTop: '0.25rem',
+                          flexShrink: 0,
                         }}
                       >
-                        <Award size={32} style={{ margin: '0 auto 0.5rem auto', opacity: 0.55 }} />
-                        <div style={{ fontWeight: 700, color: 'var(--text-main)', marginBottom: '0.25rem' }}>
-                          {recap?.is_closed ? 'No New Badges Unlocked This Month' : 'No Badges Queued Yet'}
-                        </div>
-                        <div>
-                          {recap?.is_closed
-                            ? 'Open the Badge Showroom anytime to view your full household trophy collection.'
-                            : 'Close the month when ready to officially lock in earned badges.'}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="recap-panel-enter recap-delay-1" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.55rem' }}>
-                        {slideEightBadges.map((b) => {
-                          const isShame = Boolean(b.is_shame);
-                          const inCurrentCeremony = ceremonyMode === 'shame' ? isShame : !isShame;
-                          const ceremonyIdx = inCurrentCeremony ? ceremonyList.findIndex((u) => u.id === b.id) : -1;
-                          const isWaitingToSlam =
-                            b.unlocked &&
-                            (inCurrentCeremony
-                              ? ceremonyPhase === 'intro' ||
-                              ((ceremonyPhase === 'slam' || ceremonyPhase === 'collapsing') && ceremonyIdx > slamIndex)
-                              : ceremonyMode === 'positive' && chainShameAfter && isShame);
-                          const isJustSlammed =
-                            ceremonyPhase === 'slam' && b.unlocked && inCurrentCeremony && ceremonyIdx === slamIndex;
-                          const isLockedIntoPlace = b.unlocked && !isWaitingToSlam;
-                          const pct =
-                            !b.is_repeatable && Number(b.progress_target) > 0
-                              ? Math.min(100, Math.round((Number(b.progress_current || 0) / Number(b.progress_target)) * 100))
-                              : 100;
-                          return (
+                        <div style={{ position: 'relative', width: 'min(100%, 300px)', paddingBottom: '18px' }}>
+                          {ceremonyList.length - slamIndex > 2 && (
                             <div
-                              key={b.id}
-                              className={
-                                isJustSlammed
-                                  ? isShame
-                                    ? 'badge-slot-just-slammed-shame'
-                                    : 'badge-slot-just-slammed'
-                                  : isLockedIntoPlace
-                                    ? 'badge-slot-locked-in'
-                                    : ''
-                              }
+                              aria-hidden="true"
                               style={{
-                                background: isLockedIntoPlace
-                                  ? isShame
-                                    ? 'linear-gradient(135deg, rgba(239, 68, 68, 0.22) 0%, rgba(127, 29, 29, 0.28) 100%)'
-                                    : b.is_repeatable
-                                      ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.18) 0%, rgba(236, 72, 153, 0.14) 100%)'
-                                      : 'linear-gradient(135deg, rgba(99, 102, 241, 0.16) 0%, rgba(16, 185, 129, 0.14) 100%)'
-                                  : isShame
-                                    ? 'rgba(239, 68, 68, 0.1)'
-                                    : 'rgba(245, 158, 11, 0.08)',
-                                border: isLockedIntoPlace
-                                  ? isShame
-                                    ? '1px solid rgba(239, 68, 68, 0.65)'
-                                    : b.is_repeatable
-                                      ? '1px solid rgba(245, 158, 11, 0.5)'
-                                      : '1px solid rgba(16, 185, 129, 0.45)'
-                                  : isShame
-                                    ? '1px dashed rgba(239, 68, 68, 0.5)'
-                                    : '1px dashed rgba(245, 158, 11, 0.5)',
-                                borderRadius: '12px',
-                                padding: '0.7rem 0.65rem',
-                                display: 'flex',
-                                flexDirection: 'column',
-                                gap: '0.28rem',
-                                opacity: isWaitingToSlam ? 0.25 : 1,
-                                transform: isWaitingToSlam ? 'scale(0.94)' : 'scale(1)',
-                                transition: 'all 0.3s cubic-bezier(0.22, 1, 0.36, 1)',
+                                position: 'absolute',
+                                inset: '0 0 18px 0',
+                                transform: 'translateY(14px) scale(0.92)',
+                                borderRadius: '14px',
+                                background: 'var(--bg-panel)',
+                                border: '1px solid var(--border)',
+                                opacity: 0.45,
+                                pointerEvents: 'none',
                               }}
-                            >
-                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.25rem' }}>
-                                <span style={{ fontSize: '1.35rem' }}>
-                                  {b.emoji || '🏆'}
-                                </span>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                                  {b.is_repeatable && b.times_earned > 0 && (
-                                    <span
-                                      style={{
-                                        fontSize: '0.62rem',
-                                        fontWeight: 900,
-                                        padding: '0.1rem 0.42rem',
-                                        borderRadius: '999px',
-                                        background: isShame ? 'rgba(239, 68, 68, 0.2)' : 'rgba(245, 158, 11, 0.2)',
-                                        color: isShame ? 'var(--red)' : 'var(--amber)',
-                                        border: isShame ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid rgba(245, 158, 11, 0.45)',
-                                      }}
-                                    >
-                                      ×{b.times_earned}
+                            />
+                          )}
+                          {ceremonyList.length - slamIndex > 1 && (
+                            <div
+                              aria-hidden="true"
+                              style={{
+                                position: 'absolute',
+                                inset: '0 0 18px 0',
+                                transform: 'translateY(7px) scale(0.96)',
+                                borderRadius: '14px',
+                                background: 'var(--bg-panel)',
+                                border: '1px solid var(--border)',
+                                opacity: 0.72,
+                                pointerEvents: 'none',
+                              }}
+                            />
+                          )}
+                          {(() => {
+                            const b = ceremonyList[slamIndex];
+                            const isShame = Boolean(b.is_shame);
+                            const pct =
+                              !b.is_repeatable && Number(b.progress_target) > 0
+                                ? Math.min(100, Math.round((Number(b.progress_current || 0) / Number(b.progress_target)) * 100))
+                                : 100;
+                            return (
+                              <div
+                                key={`stack-card-${ceremonyMode}-${b.id}-${slamIndex}`}
+                                className={`${isShame ? 'badge-slot-just-slammed-shame' : 'badge-slot-just-slammed'} ${isDoubleSpinCard ? 'badge-card-double-spin' : ''}`}
+                                style={{
+                                  position: 'relative',
+                                  background: isShame
+                                    ? 'linear-gradient(135deg, rgba(239, 68, 68, 0.24) 0%, rgba(127, 29, 29, 0.32) 100%)'
+                                    : b.is_repeatable
+                                      ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.2) 0%, rgba(236, 72, 153, 0.16) 100%)'
+                                      : 'linear-gradient(135deg, rgba(99, 102, 241, 0.2) 0%, rgba(16, 185, 129, 0.16) 100%)',
+                                  border: isShame
+                                    ? '1px solid rgba(239, 68, 68, 0.7)'
+                                    : b.is_repeatable
+                                      ? '1px solid rgba(245, 158, 11, 0.55)'
+                                      : '1px solid rgba(16, 185, 129, 0.5)',
+                                  borderRadius: '14px',
+                                  padding: '0.85rem 0.9rem',
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: '0.32rem',
+                                  boxShadow: '0 10px 26px rgba(0, 0, 0, 0.35)',
+                                }}
+                              >
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.25rem' }}>
+                                  <span style={{ fontSize: '1.5rem' }}>{b.emoji || '🏆'}</span>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                                    {b.is_repeatable && b.times_earned > 0 && (
+                                      <span
+                                        style={{
+                                          fontSize: '0.64rem',
+                                          fontWeight: 900,
+                                          padding: '0.1rem 0.45rem',
+                                          borderRadius: '999px',
+                                          background: isShame ? 'rgba(239, 68, 68, 0.2)' : 'rgba(245, 158, 11, 0.2)',
+                                          color: isShame ? 'var(--red)' : 'var(--amber)',
+                                          border: isShame ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid rgba(245, 158, 11, 0.45)',
+                                        }}
+                                      >
+                                        ×{b.times_earned}
+                                      </span>
+                                    )}
+                                    <span className={`recap-badge-status ${isShame ? 'is-shame' : 'is-unlocked'}`}>
+                                      {isShame ? 'Shame 🚨' : 'Unlocked'}
                                     </span>
-                                  )}
-                                  <span
-                                    className={`recap-badge-status ${b.unlocked
-                                      ? isShame
-                                        ? 'is-shame'
-                                        : 'is-unlocked'
-                                      : 'is-pending'
-                                      }`}
+                                  </div>
+                                </div>
+                                {b.tier_label && (
+                                  <div
+                                    style={{
+                                      fontSize: '0.64rem',
+                                      fontWeight: 700,
+                                      textTransform: 'uppercase',
+                                      color: isShame ? 'var(--red)' : b.is_repeatable ? 'var(--amber)' : 'var(--primary)',
+                                      letterSpacing: '0.04em',
+                                    }}
                                   >
-                                    {b.unlocked ? (isShame ? 'Shame 🚨' : 'Unlocked') : 'Pending Close ⏳'}
-                                  </span>
-                                </div>
-                              </div>
-                              {b.tier_label && (
-                                <div
-                                  style={{
-                                    fontSize: '0.62rem',
-                                    fontWeight: 700,
-                                    textTransform: 'uppercase',
-                                    color: isShame ? 'var(--red)' : b.is_repeatable ? 'var(--amber)' : 'var(--primary)',
-                                    letterSpacing: '0.04em',
-                                  }}
-                                >
-                                  {b.tier_label}
-                                </div>
-                              )}
-                              <div
-                                className={`recap-badge-title ${isShame && b.unlocked ? 'is-shame-unlocked' : ''}`}
-                                style={{ fontWeight: 800, fontSize: '0.82rem' }}
-                              >
-                                {b.title}
-                              </div>
-                              <div
-                                className={`recap-badge-sub ${b.unlocked ? (isShame ? 'is-shame-unlocked' : 'is-unlocked') : ''}`}
-                                style={{ fontSize: '0.69rem', color: b.unlocked ? undefined : 'var(--text-muted)', lineHeight: 1.3 }}
-                              >
-                                {b.subtitle || b.criteria}
-                              </div>
-                              {!b.is_repeatable && b.progress_text && (
-                                <div style={{ marginTop: 'auto', paddingTop: '0.2rem' }}>
-                                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.63rem', color: 'var(--text-muted)', marginBottom: '2px' }}>
-                                    <span>Progress</span>
-                                    <strong>{b.progress_text}</strong>
+                                    {b.tier_label}
                                   </div>
-                                  <div style={{ height: '4px', background: 'rgba(148, 163, 184, 0.25)', borderRadius: '2px', overflow: 'hidden' }}>
-                                    <div
-                                      style={{
-                                        width: `${pct}%`,
-                                        height: '100%',
-                                        background: b.unlocked ? '#10b981' : '#6366f1',
-                                      }}
-                                    />
-                                  </div>
+                                )}
+                                <div className={`recap-badge-title ${isShame ? 'is-shame-unlocked' : ''}`} style={{ fontWeight: 800, fontSize: '0.92rem' }}>
+                                  {b.title}
                                 </div>
-                              )}
-                            </div>
-                          );
-                        })}
+                                <div className={`recap-badge-sub ${isShame ? 'is-shame-unlocked' : 'is-unlocked'}`} style={{ fontSize: '0.74rem', lineHeight: 1.35 }}>
+                                  {b.subtitle || b.criteria}
+                                </div>
+                                {!b.is_repeatable && b.progress_text && (
+                                  <div style={{ marginTop: '0.2rem' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.65rem', color: 'var(--text-muted)', marginBottom: '2px' }}>
+                                      <span>Progress</span>
+                                      <strong>{b.progress_text}</strong>
+                                    </div>
+                                    <div style={{ height: '4px', background: 'rgba(148, 163, 184, 0.25)', borderRadius: '2px', overflow: 'hidden' }}>
+                                      <div style={{ width: `${pct}%`, height: '100%', background: '#10b981' }} />
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })()}
+                        </div>
                       </div>
+                    ) : ceremonyPhase === 'done' && (
+                      slideEightBadges.length === 0 ? (
+                        <div
+                          className="recap-panel-enter recap-delay-1"
+                          style={{
+                            background: 'var(--bg-panel)',
+                            border: '1px solid var(--border)',
+                            borderRadius: '16px',
+                            padding: '1.75rem 1.25rem',
+                            textAlign: 'center',
+                            color: 'var(--text-muted)',
+                            fontSize: '0.86rem',
+                          }}
+                        >
+                          <Award size={32} style={{ margin: '0 auto 0.5rem auto', opacity: 0.55 }} />
+                          <div style={{ fontWeight: 700, color: 'var(--text-main)', marginBottom: '0.25rem' }}>
+                            {recap?.is_closed ? 'No New Badges Unlocked This Month' : 'No Badges Queued Yet'}
+                          </div>
+                          <div>
+                            {recap?.is_closed
+                              ? 'Open the Badge Showroom anytime to view your full household trophy collection.'
+                              : 'Close the month when ready to officially lock in earned badges.'}
+                          </div>
+                        </div>
+                      ) : (
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.55rem' }}>
+                          {slideEightBadges.map((b, idx) => {
+                            const isShame = Boolean(b.is_shame);
+                            const isUnlockedDisplay = Boolean(b.unlocked || previewCeremony);
+                            const hasSlammed = !onSlideSevenWithCeremony || idx < gridSlamCount;
+                            const pct =
+                              !b.is_repeatable && Number(b.progress_target) > 0
+                                ? Math.min(100, Math.round((Number(b.progress_current || 0) / Number(b.progress_target)) * 100))
+                                : 100;
+                            return (
+                              <div
+                                key={b.id}
+                                className={
+                                  onSlideSevenWithCeremony
+                                    ? hasSlammed
+                                      ? 'badge-grid-rapid-slam badge-slot-locked-in'
+                                      : ''
+                                    : isUnlockedDisplay
+                                      ? 'badge-slot-locked-in'
+                                      : ''
+                                }
+                                style={{
+                                  opacity: hasSlammed ? undefined : 0,
+                                  transform: hasSlammed ? undefined : 'scale(1.25)',
+                                  pointerEvents: hasSlammed ? undefined : 'none',
+                                  background: isUnlockedDisplay
+                                    ? isShame
+                                      ? 'linear-gradient(135deg, rgba(239, 68, 68, 0.22) 0%, rgba(127, 29, 29, 0.28) 100%)'
+                                      : b.is_repeatable
+                                        ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.18) 0%, rgba(236, 72, 153, 0.14) 100%)'
+                                        : 'linear-gradient(135deg, rgba(99, 102, 241, 0.16) 0%, rgba(16, 185, 129, 0.14) 100%)'
+                                    : isShame
+                                      ? 'rgba(239, 68, 68, 0.1)'
+                                      : 'rgba(245, 158, 11, 0.08)',
+                                  border: isUnlockedDisplay
+                                    ? isShame
+                                      ? '1px solid rgba(239, 68, 68, 0.65)'
+                                      : b.is_repeatable
+                                        ? '1px solid rgba(245, 158, 11, 0.5)'
+                                        : '1px solid rgba(16, 185, 129, 0.45)'
+                                    : isShame
+                                      ? '1px dashed rgba(239, 68, 68, 0.5)'
+                                      : '1px dashed rgba(245, 158, 11, 0.5)',
+                                  borderRadius: '12px',
+                                  padding: '0.7rem 0.65rem',
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: '0.28rem',
+                                }}
+                              >
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.25rem' }}>
+                                  <span style={{ fontSize: '1.35rem' }}>
+                                    {b.emoji || '🏆'}
+                                  </span>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                                    {b.is_repeatable && b.times_earned > 0 && (
+                                      <span
+                                        style={{
+                                          fontSize: '0.62rem',
+                                          fontWeight: 900,
+                                          padding: '0.1rem 0.42rem',
+                                          borderRadius: '999px',
+                                          background: isShame ? 'rgba(239, 68, 68, 0.2)' : 'rgba(245, 158, 11, 0.2)',
+                                          color: isShame ? 'var(--red)' : 'var(--amber)',
+                                          border: isShame ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid rgba(245, 158, 11, 0.45)',
+                                        }}
+                                      >
+                                        ×{b.times_earned}
+                                      </span>
+                                    )}
+                                    <span
+                                      className={`recap-badge-status ${isUnlockedDisplay
+                                        ? isShame
+                                          ? 'is-shame'
+                                          : 'is-unlocked'
+                                        : 'is-pending'
+                                        }`}
+                                    >
+                                      {isUnlockedDisplay ? (isShame ? 'Shame 🚨' : 'Unlocked') : 'Pending Close ⏳'}
+                                    </span>
+                                  </div>
+                                </div>
+                                {b.tier_label && (
+                                  <div
+                                    style={{
+                                      fontSize: '0.62rem',
+                                      fontWeight: 700,
+                                      textTransform: 'uppercase',
+                                      color: isShame ? 'var(--red)' : b.is_repeatable ? 'var(--amber)' : 'var(--primary)',
+                                      letterSpacing: '0.04em',
+                                    }}
+                                  >
+                                    {b.tier_label}
+                                  </div>
+                                )}
+                                <div
+                                  className={`recap-badge-title ${isShame && isUnlockedDisplay ? 'is-shame-unlocked' : ''}`}
+                                  style={{ fontWeight: 800, fontSize: '0.82rem' }}
+                                >
+                                  {b.title}
+                                </div>
+                                <div
+                                  className={`recap-badge-sub ${isUnlockedDisplay ? (isShame ? 'is-shame-unlocked' : 'is-unlocked') : ''}`}
+                                  style={{ fontSize: '0.69rem', color: isUnlockedDisplay ? undefined : 'var(--text-muted)', lineHeight: 1.3 }}
+                                >
+                                  {b.subtitle || b.criteria}
+                                </div>
+                                {!b.is_repeatable && b.progress_text && (
+                                  <div style={{ marginTop: 'auto', paddingTop: '0.2rem' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.63rem', color: 'var(--text-muted)', marginBottom: '2px' }}>
+                                      <span>Progress</span>
+                                      <strong>{b.progress_text}</strong>
+                                    </div>
+                                    <div style={{ height: '4px', background: 'rgba(148, 163, 184, 0.25)', borderRadius: '2px', overflow: 'hidden' }}>
+                                      <div
+                                        style={{
+                                          width: `${pct}%`,
+                                          height: '100%',
+                                          background: isUnlockedDisplay ? '#10b981' : '#6366f1',
+                                        }}
+                                      />
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )
                     )}
                   </div>
                 )}
@@ -2364,6 +3244,20 @@ export default function MonthRecapModal({
             {slideIndex === totalSlides - 1 ? 'Finish' : 'Next'}
             <ChevronRight size={16} />
           </button>
+        </div>
+
+        {/* Bottom Fire Effect + "You're on fire!" on Card 5+, "BADGE COLLECTOR!" on Card 10+ */}
+        {isBottomFire && (
+          <div className={`on-fire-bottom-layer ${isFadingOut ? 'is-fading-out' : ''}`} aria-hidden="true">
+            <BottomFireCanvas />
+            <div className="on-fire-text-stack">
+              {slamIndex >= 9 && (
+                <div className="badge-collector-label">BADGE COLLECTOR!</div>
+              )}
+              <div className="on-fire-label">🔥 You&apos;re on fire!</div>
+            </div>
+          </div>
+        )}
         </div>
       </div>
       <GetBackOnTrackModal
