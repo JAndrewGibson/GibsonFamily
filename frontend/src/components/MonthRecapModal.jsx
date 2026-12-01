@@ -1809,7 +1809,6 @@ export default function MonthRecapModal({
         ? 'recap-card-shake-a'
         : 'recap-card-shake-b'
       : '';
-  const isCeremonyMobileFloating = onSlideSevenWithCeremony && ceremonyPhase !== 'done';
   const isCeremonyGlass = onSlideSevenWithCeremony && ceremonyPhase !== 'done' && ceremonyPhase !== 'dimming';
 
   return (
@@ -1835,7 +1834,7 @@ export default function MonthRecapModal({
       <div style={{ position: 'relative', zIndex: 10 }}>
         {isRainbowChampionActive && <div className="rainbow-outer-aura" aria-hidden="true" />}
         <div
-          className={`month-recap-container ${isCeremonyMobileFloating ? 'ceremony-mobile-floating' : ''} ${isCeremonyGlass ? 'ceremony-glass-active' : ''} ${cardShakeClass} ${isDoubleSpinCard ? 'recap-card-shake-delayed' : ''} ${ceremonyPhase === 'slam' && ceremonyMode === 'shame' ? 'shame-shake' : ''
+          className={`month-recap-container ${isCeremonyGlass ? 'ceremony-glass-active' : ''} ${cardShakeClass} ${isDoubleSpinCard ? 'recap-card-shake-delayed' : ''} ${ceremonyPhase === 'slam' && ceremonyMode === 'shame' ? 'shame-shake' : ''
             } ${isShameCeremonyActive ? 'shame-mode-active' : ''} ${isPositiveChampionActive ? 'positive-champion-active' : ''
             } ${isRainbowChampionActive ? 'rainbow-champion-active' : ''}`}
           onClick={(e) => e.stopPropagation()}
@@ -3222,29 +3221,27 @@ export default function MonthRecapModal({
           </div>
         </div>
 
-        {/* Bottom Story Navigation (Prev / Next Buttons & Touch zones) */}
-        <div className="month-recap-bottom-nav">
-          <button
-            onClick={handlePrev}
-            disabled={slideIndex === 0}
-            className="month-recap-nav-btn"
-          >
-            <ChevronLeft size={16} />
-            Back
-          </button>
+        {/* Bottom Story Navigation (hidden during active badge ceremony) */}
+        {!(onSlideSevenWithCeremony && ceremonyActive) && (
+          <div className="month-recap-bottom-nav">
+            <button
+              onClick={handlePrev}
+              disabled={slideIndex === 0}
+              className="month-recap-nav-btn"
+            >
+              <ChevronLeft size={16} />
+              Back
+            </button>
 
-          <span className="month-recap-nav-counter">
-            {slideIndex + 1} of {totalSlides}
-          </span>
-
-          <button
-            onClick={handleNext}
-            className="month-recap-nav-btn is-next"
-          >
-            {slideIndex === totalSlides - 1 ? 'Finish' : 'Next'}
-            <ChevronRight size={16} />
-          </button>
-        </div>
+            <button
+              onClick={handleNext}
+              className="month-recap-nav-btn is-next"
+            >
+              {slideIndex === totalSlides - 1 ? 'Finish' : 'Next'}
+              <ChevronRight size={16} />
+            </button>
+          </div>
+        )}
 
         {/* Bottom Fire Effect + "You're on fire!" on Card 5+, "BADGE COLLECTOR!" on Card 10+ */}
         {isBottomFire && (

@@ -9528,23 +9528,11 @@ html.ceremony-theme-restoring .badge-slam-stage {
 }
 
 .month-recap-container.ceremony-glass-active {
-  background-color: rgba(15, 23, 42, 0.72) !important;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background-color: rgba(15, 23, 42, 0.56) !important;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
 }
 
-@media (max-width: 768px) {
-  .month-recap-container.ceremony-mobile-floating {
-    width: 88vw !important;
-    max-width: 88vw !important;
-    height: auto !important;
-    min-height: 490px !important;
-    max-height: 74dvh !important;
-    border-radius: 22px !important;
-    margin: 0 auto !important;
-  }
-
-  .month-recap-container.ceremony-mobile-floating .month-recap-top-header {
-    background: linear-gradient(180deg, rgba(15, 23, 42, 0.78) 0%, rgba(15, 23, 42, 0.4) 70%, rgba(15, 23, 42, 0) 100%) !important;
-  }
+.month-recap-container.ceremony-glass-active .month-recap-top-header {
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.72) 0%, rgba(15, 23, 42, 0.35) 70%, rgba(15, 23, 42, 0) 100%) !important;
 }
