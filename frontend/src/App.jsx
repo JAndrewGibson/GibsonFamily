@@ -34,7 +34,7 @@ import FuturePurchasesModule from './modules/FuturePurchasesModule';
 import FinanceModule from './modules/FinanceModule';
 import SavingsModule from './modules/SavingsModule';
 import DashboardModule from './modules/DashboardModule';
-import SplendorModule from './modules/SplendorModule';
+import JewelTraderModule from './modules/JewelTraderModule';
 import RecapModule from './modules/RecapModule';
 import AdminPlanningModule from './modules/AdminPlanningModule';
 import RecurringTasksModule from './modules/RecurringTasksModule';
@@ -72,6 +72,9 @@ export default function App() {
   const [householdName, setHouseholdName] = useState('Our Household');
   const [startingBudgetMonth, setStartingBudgetMonth] = useState(() =>
     new Date().toISOString().slice(0, 7)
+  );
+  const [timezone, setTimezone] = useState(
+    () => getCookie('gibson_timezone', '') || 'America/Los_Angeles'
   );
   const [partners, setPartners] = useState([]);
   const [activePartner, setActivePartner] = useState(null);
@@ -112,7 +115,7 @@ export default function App() {
       if (hasShare || tabParam) {
         const normalized = hasShare
           ? 'recap'
-          : tabParam === 'splendor'
+          : tabParam === 'jewel_trader'
             ? 'games'
             : tabParam;
         urlParams.delete('tab');
@@ -126,10 +129,10 @@ export default function App() {
       }
     }
     const fromCookie = getCookie('gibson_active_tab', '');
-    if (fromCookie) return fromCookie === 'splendor' ? 'games' : fromCookie;
+    if (fromCookie) return fromCookie === 'jewel_trader' ? 'games' : fromCookie;
     try {
       const fromStorage = window.localStorage.getItem('gibson_active_tab');
-      if (fromStorage) return fromStorage === 'splendor' ? 'games' : fromStorage;
+      if (fromStorage) return fromStorage === 'jewel_trader' ? 'games' : fromStorage;
     } catch {
       // ignore
     }
@@ -137,7 +140,7 @@ export default function App() {
   });
 
   const setActiveTab = (tab) => {
-    const normalized = tab === 'splendor' ? 'games' : tab;
+    const normalized = tab === 'jewel_trader' ? 'games' : tab;
     setActiveTabState(normalized);
     setCookie('gibson_active_tab', normalized, 365);
     try {
@@ -235,6 +238,10 @@ export default function App() {
       }
       if (setupData.starting_budget_month) {
         setStartingBudgetMonth(setupData.starting_budget_month);
+      }
+      if (setupData.timezone) {
+        setTimezone(setupData.timezone);
+        setCookie('gibson_timezone', setupData.timezone);
       }
       const pList = setupData.partners || [];
       setPartners(pList);
@@ -458,9 +465,9 @@ export default function App() {
       case 'recurring_tasks':
         return overview.due_recurring_tasks || 0;
       case 'games':
-      case 'splendor':
-        return activeGameModules.some((g) => g.id === 'splendor')
-          ? overview.splendor_my_turn || 0
+      case 'jewel_trader':
+        return activeGameModules.some((g) => g.id === 'jewel_trader')
+          ? overview.jewel_trader_my_turn || 0
           : 0;
       case 'recap':
         return overview.unwatched_recap_clips || 0;
@@ -479,7 +486,7 @@ export default function App() {
     admin_planning: 'Planning',
     recurring_tasks: 'Routines',
     games: 'Games',
-    splendor: 'Games',
+    jewel_trader: 'Games',
     recap: 'Recap',
   };
 
@@ -657,6 +664,7 @@ export default function App() {
             <NotificationCenter
               onNavigateTab={(tab) => selectTab(tab)}
               syncVersion={syncVersion}
+              timezone={timezone}
             />
 
             <button
@@ -773,9 +781,9 @@ export default function App() {
                   }}
                 />
               )}
-              {(activeTab === 'games' || activeTab === 'splendor') && (
-                activeGameModules.some((g) => g.id === 'splendor') ? (
-                  <SplendorModule
+              {(activeTab === 'games' || activeTab === 'jewel_trader') && (
+                activeGameModules.some((g) => g.id === 'jewel_trader') ? (
+                  <JewelTraderModule
                     activePartner={activePartner}
                     partners={partners}
                     onDataChanged={loadCoreState}
@@ -787,7 +795,7 @@ export default function App() {
                       <Gamepad2 size={32} style={{ color: 'var(--primary)', marginBottom: '0.5rem' }} />
                       <h3>No Individual Games Activated</h3>
                       <p className="text-muted" style={{ marginTop: '0.35rem', marginBottom: '1rem' }}>
-                        Enable Splendor under the Games module in Settings to play!
+                        Enable Jewel Trader under the Games module in Settings to play!
                       </p>
                       <button
                         type="button"
@@ -807,6 +815,7 @@ export default function App() {
                   activePartner={activePartner}
                   householdName={householdName}
                   startingBudgetMonth={startingBudgetMonth}
+                  timezone={timezone}
                   theme={theme}
                   onChangeTheme={changeTheme}
                   onToggleModule={handleToggleModule}

@@ -13,7 +13,7 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
-import { apiFetch } from '../api';
+import { apiFetch, setCookie } from '../api';
 import InfoTip from '../components/InfoTip';
 import MonthRecapModal from '../components/MonthRecapModal';
 
@@ -228,12 +228,28 @@ export function GroceriesSubModule({ activePartner, onDataChanged, syncVersion }
   );
 }
 
+const COMMON_TIMEZONES = [
+  { value: 'America/Los_Angeles', label: 'Pacific Time (America/Los_Angeles)' },
+  { value: 'America/Denver', label: 'Mountain Time (America/Denver)' },
+  { value: 'America/Phoenix', label: 'Arizona (America/Phoenix)' },
+  { value: 'America/Chicago', label: 'Central Time (America/Chicago)' },
+  { value: 'America/New_York', label: 'Eastern Time (America/New_York)' },
+  { value: 'America/Anchorage', label: 'Alaska Time (America/Anchorage)' },
+  { value: 'Pacific/Honolulu', label: 'Hawaii Time (Pacific/Honolulu)' },
+  { value: 'UTC', label: 'UTC (Coordinated Universal Time)' },
+  { value: 'Europe/London', label: 'London (Europe/London)' },
+  { value: 'Europe/Paris', label: 'Central Europe (Europe/Paris)' },
+  { value: 'Asia/Tokyo', label: 'Tokyo (Asia/Tokyo)' },
+  { value: 'Australia/Sydney', label: 'Sydney (Australia/Sydney)' },
+];
+
 export function ModuleManagerSubModule({
   modules,
   partners,
   activePartner,
   householdName,
   startingBudgetMonth,
+  timezone = 'America/Los_Angeles',
   theme = 'system',
   onChangeTheme,
   onToggleModule,
@@ -253,6 +269,9 @@ export function ModuleManagerSubModule({
   );
   const [savingStartMonth, setSavingStartMonth] = useState(false);
   const [startMonthSavedMsg, setStartMonthSavedMsg] = useState('');
+  const [timezoneInput, setTimezoneInput] = useState(timezone || 'America/Los_Angeles');
+  const [savingTimezone, setSavingTimezone] = useState(false);
+  const [timezoneSavedMsg, setTimezoneSavedMsg] = useState('');
   const [giftAddonEnabled, setGiftAddonEnabled] = useState(false);
   const [togglingGiftAddon, setTogglingGiftAddon] = useState(false);
   const [showCeremonyPreviewModal, setShowCeremonyPreviewModal] = useState(false);
@@ -262,7 +281,7 @@ export function ModuleManagerSubModule({
   useEffect(() => {
     apiFetch('/api/finance/gift-addon')
       .then((res) => setGiftAddonEnabled(Boolean(res?.gift_addon_enabled)))
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   const handleToggleGiftAddon = async () => {
@@ -291,6 +310,12 @@ export function ModuleManagerSubModule({
       setStartMonthInput(startingBudgetMonth);
     }
   }, [startingBudgetMonth]);
+
+  useEffect(() => {
+    if (timezone) {
+      setTimezoneInput(timezone);
+    }
+  }, [timezone]);
 
   const handleSaveHouseholdName = async (e) => {
     e.preventDefault();
@@ -325,6 +350,45 @@ export function ModuleManagerSubModule({
       setSavingStartMonth(false);
     }
   };
+
+  const handleSaveTimezone = async (nextTz) => {
+    if (!nextTz) return;
+    setTimezoneInput(nextTz);
+    setSavingTimezone(true);
+    setTimezoneSavedMsg('');
+    try {
+      await apiFetch('/api/auth/household', {
+        method: 'PUT',
+        body: JSON.stringify({ timezone: nextTz }),
+      });
+      setCookie('gibson_timezone', nextTz);
+      setTimezoneSavedMsg('Saved!');
+      await onRefreshState?.();
+    } catch (err) {
+      setTimezoneSavedMsg(err.message || 'Failed to save timezone.');
+    } finally {
+      setSavingTimezone(false);
+    }
+  };
+
+  const browserTz = (() => {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    } catch {
+      return '';
+    }
+  })();
+
+  const timezoneOptions = (() => {
+    const opts = [...COMMON_TIMEZONES];
+    if (browserTz && !opts.some((o) => o.value === browserTz)) {
+      opts.unshift({ value: browserTz, label: `Device (${browserTz})` });
+    }
+    if (timezoneInput && !opts.some((o) => o.value === timezoneInput)) {
+      opts.unshift({ value: timezoneInput, label: timezoneInput });
+    }
+    return opts;
+  })();
 
   const startEditPartner = (p) => {
     setEditingPartner(p.id);
@@ -406,6 +470,27 @@ export function ModuleManagerSubModule({
               <option value="light">Light Mode</option>
             </select>
           </div>
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label htmlFor="settings-timezone-select">Timezone (for timestamps &amp; notifications)</label>
+            <select
+              id="settings-timezone-select"
+              className="input"
+              value={timezoneInput}
+              disabled={savingTimezone}
+              onChange={(e) => handleSaveTimezone(e.target.value)}
+            >
+              {timezoneOptions.map((tz) => (
+                <option key={tz.value} value={tz.value}>
+                  {tz.label}
+                </option>
+              ))}
+            </select>
+            {timezoneSavedMsg && (
+              <small className="text-success" style={{ marginTop: '0.25rem', display: 'block' }}>
+                {timezoneSavedMsg}
+              </small>
+            )}
+          </div>
           <form className="form-group" style={{ marginBottom: 0 }} onSubmit={handleSaveHouseholdName}>
             <label htmlFor="settings-family-name">Family / Last Name (used for app branding)</label>
             <div style={{ display: 'flex', gap: '0.5rem' }}>
@@ -449,29 +534,29 @@ export function ModuleManagerSubModule({
               </small>
             )}
           </form>
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label>WebAuthn Passkeys &amp; Biometric Lock</label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
-                {onOpenPasskeyModal && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={onOpenPasskeyModal}
-                  >
-                    <Fingerprint size={15} />
-                    Manage Passkeys ({activePartner?.passkeys?.length || 0})
-                  </button>
-                )}
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label>WebAuthn Passkeys &amp; Biometric Lock</label>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+              {onOpenPasskeyModal && (
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  onClick={() => setShowCeremonyPreviewModal(true)}
+                  onClick={onOpenPasskeyModal}
                 >
-                  <Award size={15} />
-                  Preview recap (with badge ceremony)
+                  <Fingerprint size={15} />
+                  Manage Passkeys ({activePartner?.passkeys?.length || 0})
                 </button>
-              </div>
+              )}
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setShowCeremonyPreviewModal(true)}
+              >
+                <Award size={15} />
+                Preview recap (with badge ceremony)
+              </button>
             </div>
+          </div>
         </div>
       </div>
 

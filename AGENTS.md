@@ -52,7 +52,7 @@ GibsonFamily/
 │   │   ├── finance.py                # Plaid Production/Sandbox API, per-month budgets, history & transactions
 │   │   ├── requests_and_plans.py     # Partner purchase requests, approvals, timelines & future purchases
 │   │   ├── couples_hub.py            # Module registry, Admin Planning projects/todos, Recurring Tasks & groceries
-│   │   ├── splendor.py               # 2-player digital Splendor board game (90 cards, 10 nobles, 24h bump & stats)
+│   │   ├── jewel_trader.py           # 2-player digital Jewel Trader board game (90 cards, 10 nobles, 24h bump & stats)
 │   │   └── recap.py                  # Weekly/Daily Reels & Shorts recap queue, URL parser & notifications
 │   └── tests/
 │       ├── test_api.py               # Automated pytest suite
@@ -83,7 +83,7 @@ GibsonFamily/
             ├── CouplesHubModule.jsx  # Groceries & Settings/Module manager
             ├── AdminPlanningModule.jsx # Admin Planning projects (shopping lists, to-dos, freeform notes) & standalone to-dos
             ├── RecurringTasksModule.jsx # Daily/weekly recurring routines with day-by-day partner assignment & push alerts
-            ├── SplendorModule.jsx    # Digital Splendor board game (3 tiers, 90 cards, 10 nobles, 24h turn bump & analytics)
+            ├── JewelTraderModule.jsx # Digital Jewel Trader board game (3 tiers, 90 cards, 10 nobles, 24h turn bump & analytics)
             └── RecapModule.jsx       # Weekly/Daily Reels & Shorts queue with back-to-back Recap Player
 ```
 
@@ -248,23 +248,23 @@ GibsonFamily/
   - **Transaction Date Prioritization**: Uses `authorized_date` falling back to `date` so pending swipes and settled charges reflect the actual purchase date.
   - **Public Webhook Receiver (`POST /api/finance/plaid/webhook`)**: Receives Plaid's asynchronous `TRANSACTIONS` updates (`SYNC_UPDATES_AVAILABLE`) and `ITEM` errors, triggering background syncs and real-time partner notification via `/api/sync-pulse`.
 
-### 3.7 Games Parent Module & Splendor Digital Board Game (`module_registry.parent_id`, `splendor_games` table, `SplendorModule.jsx`)
+### 3.7 Games Parent Module & Jewel Trader Digital Board Game (`module_registry.parent_id`, `jewel_trader_games` table, `JewelTraderModule.jsx`)
 - **Games Module & Individual Game Sub-Modules (`module_registry`)**:
   - The sidebar displays **"Games"** (`id = "games"`, `icon = "gamepad-2"`).
-  - In **Settings -> Installed Application Modules**, **Games** is the parent module (able to be shown or hidden from the sidebar), and each individual game (currently **Splendor**, `id = "splendor"`, `parent_id = "games"`) is listed inside the **Games** card as its own module that can be individually activated or disabled.
-- **90 Development Cards & 10 Noble Tiles (`backend/modules/splendor.py`)**:
-  - Includes all 90 official Splendor development cards across 3 tiers (**40 Tier I**, **30 Tier II**, **20 Tier III**) and 5 gem bonus types (**Diamond**, **Sapphire**, **Emerald**, **Ruby**, **Onyx**), plus **10 Noble tiles** (3 selected per 2-player match) and **Gold** wild tokens.
+  - In **Settings -> Installed Application Modules**, **Games** is the parent module (able to be shown or hidden from the sidebar), and each individual game (currently **Jewel Trader**, `id = "jewel_trader"`, `parent_id = "games"`) is listed inside the **Games** card as its own module that can be individually activated or disabled.
+- **90 Development Cards & 10 Noble Tiles (`backend/modules/jewel_trader.py`)**:
+  - Includes all 90 Jewel Trader development cards across 3 tiers (**40 Tier I**, **30 Tier II**, **20 Tier III**) and 5 gem bonus types (**Diamond**, **Sapphire**, **Emerald**, **Ruby**, **Onyx**), plus **10 Noble tiles** (3 selected per 2-player match) and **Gold** wild tokens.
   - Decluttered, mobile-first layout using `InfoTip` (`"i"`) tooltips instead of long explanatory paragraphs, plus an interactive 5-step guided tutorial (auto-opened on first visit with a Skip button, or launched anytime via the top-right `☰` hamburger menu) that highlights each board section.
 - **Spending Money Wagers (Current Month Only)**:
-  - When starting a new game (`POST /api/splendor/new`), players can optionally wager an amount (`wager_amount`) from each partner's current-month `"{user}'s Spending Money"` budget (`wager_month`).
+  - When starting a new game (`POST /api/jewel-trader/new`), players can optionally wager an amount (`wager_amount`) from each partner's current-month `"{user}'s Spending Money"` budget (`wager_month`).
   - Upon winning (by reaching 15+ Prestige Points or opponent forfeit), `_settle_wager_for_current_month()` increases the winner's `"{user}'s Spending Money"` limit in `monthly_budgets` by `wager_amount` and decreases the loser's by `wager_amount` strictly for `wager_month` (materializing `next_ym` from the baseline first so future months remain unaffected).
 - **Turn Actions, Celebratory Screen Animations, 24-Hour Bump Notification & Forfeit**:
-  - Turn actions via `POST /api/splendor/<id>/turn`: take up to 3 different gems (`take_different`), take 2 of the same gem when 4+ are in the bank (`take_same`), reserve a card from the board or deck for +1 Gold token (`reserve`), or purchase a development card from the board or reserved hand (`buy`), with automatic 10-token cap enforcement and Noble visit checks.
+  - Turn actions via `POST /api/jewel-trader/<id>/turn`: take up to 3 different gems (`take_different`), take 2 of the same gem when 4+ are in the bank (`take_same`), reserve a card from the board or deck for +1 Gold token (`reserve`), or purchase a development card from the board or reserved hand (`buy`), with automatic 10-token cap enforcement and Noble visit checks.
   - Triggers celebratory full-screen particle/banner animations when buying a development card, attracting a visiting Noble, or winning the match.
-  - **24-Hour Turn Bump (`POST /api/splendor/<id>/bump`)**: Allows the waiting partner to send a push/in-app bump notification (`notif_type = 'splendor_bump'`, `link_tab = 'splendor'`) to prompt the active player for their turn, rate-limited to **one bump every 24 hours** (`last_bump_at`).
-  - **Forfeit & New Game (`POST /api/splendor/<id>/forfeit`, `POST /api/splendor/new`)**: Partners can forfeit an active match or start a new game at any time.
-- **Database Match History & Analytics (`GET /api/splendor/state`)**:
-  - Stores every match in `splendor_games`, tracking total games played, status (`active`, `completed`, `forfeited`), `player1_cards_played`, `player2_cards_played`, `player1_points`, `player2_points`, `winner_partner_id`, `wager_amount`, `net_wager_won`, and `turns_count` for head-to-head win rate and card-count analytics.
+  - **24-Hour Turn Bump (`POST /api/jewel-trader/<id>/bump`)**: Allows the waiting partner to send a push/in-app bump notification (`notif_type = 'jewel_trader_bump'`, `link_tab = 'games'`) to prompt the active player for their turn, rate-limited to **one bump every 24 hours** (`last_bump_at`).
+  - **Forfeit & New Game (`POST /api/jewel-trader/<id>/forfeit`, `POST /api/jewel-trader/new`)**: Partners can forfeit an active match or start a new game at any time.
+- **Database Match History & Analytics (`GET /api/jewel-trader/state`)**:
+  - Stores every match in `jewel_trader_games`, tracking total games played, status (`active`, `completed`, `forfeited`), `player1_cards_played`, `player2_cards_played`, `player1_points`, `player2_points`, `winner_partner_id`, `wager_amount`, `net_wager_won`, and `turns_count` for head-to-head win rate and card-count analytics.
 
 ### 3.7b Weekly Recap Video Queue & Partner Comments (`recap_clips`, `recap_clip_comments`, `RecapModule.jsx`)
 - **Weekly/Daily Reels & Shorts Queue (`GET/POST/PUT/DELETE /api/recap/clips`)**:

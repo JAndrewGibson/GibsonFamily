@@ -433,7 +433,7 @@ CREATE TABLE IF NOT EXISTS admin_records (
     FOREIGN KEY (owner_partner_id) REFERENCES partners (id) ON DELETE SET NULL
 );
 
-CREATE TABLE IF NOT EXISTS splendor_games (
+CREATE TABLE IF NOT EXISTS jewel_trader_games (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     status TEXT NOT NULL DEFAULT 'active',
     player1_id INTEGER NOT NULL,
@@ -594,8 +594,8 @@ DEFAULT_MODULES = [
         None,
     ),
     (
-        "splendor",
-        "Splendor",
+        "jewel_trader",
+        "Jewel Trader",
         "2-player digital board game with 90 development cards, 10 nobles, Spending Money wagers, 24h turn bump notifications, and match analytics.",
         "Games",
         "gem",
@@ -878,9 +878,19 @@ def _ensure_schema_migrations(db: sqlite3.Connection) -> None:
     )
     db.execute("CREATE INDEX IF NOT EXISTS idx_recap_clip_comments_clip ON recap_clip_comments (clip_id, id)")
 
+    # Migrate legacy game table to jewel_trader_games
+    has_old_jt_table = db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'splendor_games'"
+    ).fetchone()
+    has_new_jt_table = db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'jewel_trader_games'"
+    ).fetchone()
+    if has_old_jt_table and not has_new_jt_table:
+        db.execute("ALTER TABLE splendor_games RENAME TO jewel_trader_games")
+
     db.execute(
         """
-        CREATE TABLE IF NOT EXISTS splendor_games (
+        CREATE TABLE IF NOT EXISTS jewel_trader_games (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             status TEXT NOT NULL DEFAULT 'active',
             player1_id INTEGER NOT NULL,
@@ -914,13 +924,23 @@ def _ensure_schema_migrations(db: sqlite3.Connection) -> None:
         """
     )
 
-    sp_cols = [r["name"] for r in db.execute("PRAGMA table_info(splendor_games)").fetchall()]
-    if "wager_amount" not in sp_cols:
-        db.execute("ALTER TABLE splendor_games ADD COLUMN wager_amount REAL NOT NULL DEFAULT 0.0")
-    if "wager_month" not in sp_cols:
-        db.execute("ALTER TABLE splendor_games ADD COLUMN wager_month TEXT NOT NULL DEFAULT ''")
-    if "wager_settled" not in sp_cols:
-        db.execute("ALTER TABLE splendor_games ADD COLUMN wager_settled INTEGER NOT NULL DEFAULT 0")
+    jt_cols = [r["name"] for r in db.execute("PRAGMA table_info(jewel_trader_games)").fetchall()]
+    if "wager_amount" not in jt_cols:
+        db.execute("ALTER TABLE jewel_trader_games ADD COLUMN wager_amount REAL NOT NULL DEFAULT 0.0")
+    if "wager_month" not in jt_cols:
+        db.execute("ALTER TABLE jewel_trader_games ADD COLUMN wager_month TEXT NOT NULL DEFAULT ''")
+    if "wager_settled" not in jt_cols:
+        db.execute("ALTER TABLE jewel_trader_games ADD COLUMN wager_settled INTEGER NOT NULL DEFAULT 0")
+
+    old_mod = db.execute("SELECT 1 FROM module_registry WHERE id = 'splendor'").fetchone()
+    if old_mod:
+        new_mod = db.execute("SELECT 1 FROM module_registry WHERE id = 'jewel_trader'").fetchone()
+        if new_mod:
+            db.execute("DELETE FROM module_registry WHERE id = 'splendor'")
+        else:
+            db.execute(
+                "UPDATE module_registry SET id = 'jewel_trader', name = 'Jewel Trader' WHERE id = 'splendor'"
+            )
 
     mr_cols = [r["name"] for r in db.execute("PRAGMA table_info(module_registry)").fetchall()]
     if "parent_id" not in mr_cols:

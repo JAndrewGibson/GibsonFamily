@@ -2716,9 +2716,9 @@ def _build_algorithmic_month_recap(db, ym: str) -> dict:
         groc_checked = 0
 
     try:
-        splendor_completed = db.execute("SELECT COUNT(*) AS cnt FROM splendor_matches WHERE status = 'completed'").fetchone()["cnt"]
+        jewel_trader_completed = db.execute("SELECT COUNT(*) AS cnt FROM jewel_trader_games WHERE status = 'completed'").fetchone()["cnt"]
     except Exception:
-        splendor_completed = 0
+        jewel_trader_completed = 0
 
     is_month_closed_flag = bool(
         db.execute("SELECT 1 FROM closed_months WHERE budget_month = ? LIMIT 1", (ym,)).fetchone()
@@ -2764,7 +2764,7 @@ def _build_algorithmic_month_recap(db, ym: str) -> dict:
         "household_activity": {
             "recurring_tasks_completed": rt_completed,
             "groceries_checked": groc_checked,
-            "splendor_games_completed": splendor_completed,
+            "jewel_trader_games_completed": jewel_trader_completed,
         },
     }
 

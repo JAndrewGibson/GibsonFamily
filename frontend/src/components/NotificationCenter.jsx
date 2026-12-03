@@ -3,6 +3,7 @@ import { Bell, BellRing, CheckCheck, Send, Smartphone, Trash2, X } from 'lucide-
 import {
   apiFetch,
   base64UrlToUint8Array,
+  formatDateTimeInTimezone,
   getCookie,
   isIOSNotStandalone,
   registerServiceWorker,
@@ -213,7 +214,7 @@ export function MobilePushPromptBanner({ currentPartner }) {
   );
 }
 
-export default function NotificationCenter({ onNavigateTab, syncVersion }) {
+export default function NotificationCenter({ onNavigateTab, syncVersion, timezone }) {
   const [open, setOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -466,7 +467,7 @@ export default function NotificationCenter({ onNavigateTab, syncVersion }) {
                       {!n.is_read && <span className="notif-dot" />}
                     </div>
                     <p>{n.message}</p>
-                    <small className="text-muted">{n.created_at?.slice(0, 16)}</small>
+                    <small className="text-muted">{formatDateTimeInTimezone(n.created_at, timezone)}</small>
                   </div>
                   <button
                     type="button"

@@ -5870,17 +5870,17 @@ html[data-theme='light'] .dashboard-month-pill {
 }
 
 /* =========================================================
-   Splendor Digital Board Game & Analytics Module
+   Jewel Trader Digital Board Game & Analytics Module
    ========================================================= */
 
-.splendor-header-actions {
+.jewel-trader-header-actions {
   display: flex;
   align-items: center;
   gap: 0.6rem;
   flex-wrap: wrap;
 }
 
-.splendor-tab-switcher {
+.jewel-trader-tab-switcher {
   display: flex;
   gap: 0.4rem;
   background: var(--bg-panel);
@@ -5889,7 +5889,7 @@ html[data-theme='light'] .dashboard-month-pill {
   border: 1px solid var(--border);
 }
 
-.splendor-alert {
+.jewel-trader-alert {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -5900,27 +5900,27 @@ html[data-theme='light'] .dashboard-month-pill {
   font-weight: 500;
 }
 
-.splendor-alert-error {
+.jewel-trader-alert-error {
   background: rgba(239, 68, 68, 0.14);
   border: 1px solid rgba(239, 68, 68, 0.4);
   color: #fca5a5;
 }
 
-html[data-theme='light'] .splendor-alert-error {
+html[data-theme='light'] .jewel-trader-alert-error {
   color: #b91c1c;
 }
 
-.splendor-alert-success {
+.jewel-trader-alert-success {
   background: rgba(16, 185, 129, 0.14);
   border: 1px solid rgba(16, 185, 129, 0.38);
   color: #6ee7b7;
 }
 
-html[data-theme='light'] .splendor-alert-success {
+html[data-theme='light'] .jewel-trader-alert-success {
   color: #047857;
 }
 
-.splendor-turn-banner {
+.jewel-trader-turn-banner {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -5928,23 +5928,23 @@ html[data-theme='light'] .splendor-alert-success {
   flex-wrap: wrap;
 }
 
-.splendor-turn-banner.my-turn {
+.jewel-trader-turn-banner.my-turn {
   border-color: rgba(16, 185, 129, 0.55);
   background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), var(--bg-card));
 }
 
-.splendor-turn-banner.partner-turn {
+.jewel-trader-turn-banner.partner-turn {
   border-color: rgba(99, 102, 241, 0.45);
 }
 
-.splendor-turn-indicator {
+.jewel-trader-turn-indicator {
   display: flex;
   align-items: center;
   gap: 0.65rem;
   flex-wrap: wrap;
 }
 
-.splendor-turn-pill {
+.jewel-trader-turn-pill {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
@@ -5955,27 +5955,27 @@ html[data-theme='light'] .splendor-alert-success {
   letter-spacing: 0.04em;
 }
 
-.splendor-turn-pill.my-turn-pill {
+.jewel-trader-turn-pill.my-turn-pill {
   background: rgba(16, 185, 129, 0.2);
   color: #34d399;
   border: 1px solid rgba(16, 185, 129, 0.45);
 }
 
-html[data-theme='light'] .splendor-turn-pill.my-turn-pill {
+html[data-theme='light'] .jewel-trader-turn-pill.my-turn-pill {
   color: #047857;
 }
 
-.splendor-turn-pill.waiting-pill {
+.jewel-trader-turn-pill.waiting-pill {
   background: rgba(99, 102, 241, 0.18);
   color: #a5b4fc;
   border: 1px solid rgba(99, 102, 241, 0.35);
 }
 
-html[data-theme='light'] .splendor-turn-pill.waiting-pill {
+html[data-theme='light'] .jewel-trader-turn-pill.waiting-pill {
   color: #4338ca;
 }
 
-.splendor-game-meta {
+.jewel-trader-game-meta {
   font-size: 0.84rem;
   color: var(--text-muted);
   display: inline-flex;
@@ -5984,26 +5984,26 @@ html[data-theme='light'] .splendor-turn-pill.waiting-pill {
   flex-wrap: wrap;
 }
 
-.splendor-final-round-tag {
+.jewel-trader-final-round-tag {
   color: var(--amber);
   font-size: 0.78rem;
 }
 
-.splendor-turn-banner-actions {
+.jewel-trader-turn-banner-actions {
   display: flex;
   align-items: center;
   gap: 0.55rem;
   flex-wrap: wrap;
 }
 
-.splendor-forfeit-confirm {
+.jewel-trader-forfeit-confirm {
   display: flex;
   align-items: center;
   gap: 0.4rem;
   font-size: 0.82rem;
 }
 
-.splendor-new-game-card {
+.jewel-trader-new-game-card {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -6011,21 +6011,21 @@ html[data-theme='light'] .splendor-turn-pill.waiting-pill {
   flex-wrap: wrap;
 }
 
-.splendor-new-game-controls {
+.jewel-trader-new-game-controls {
   display: flex;
   align-items: center;
   gap: 0.75rem;
   flex-wrap: wrap;
 }
 
-.splendor-first-turn-select {
+.jewel-trader-first-turn-select {
   display: flex;
   align-items: center;
   gap: 0.45rem;
   font-size: 0.85rem;
 }
 
-.splendor-first-turn-select select {
+.jewel-trader-first-turn-select select {
   padding: 0.4rem 0.65rem;
   border-radius: 8px;
   border: 1px solid var(--border);
@@ -6033,24 +6033,24 @@ html[data-theme='light'] .splendor-turn-pill.waiting-pill {
   color: var(--text-main);
 }
 
-.splendor-players-grid {
+.jewel-trader-players-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
   gap: 1rem;
 }
 
-.splendor-player-card {
+.jewel-trader-player-card {
   display: flex;
   flex-direction: column;
   gap: 0.85rem;
 }
 
-.splendor-player-card.active-turn-player {
+.jewel-trader-player-card.active-turn-player {
   border-color: var(--primary);
   box-shadow: 0 0 0 1px rgba(99, 102, 241, 0.35);
 }
 
-.splendor-player-header {
+.jewel-trader-player-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -6060,14 +6060,14 @@ html[data-theme='light'] .splendor-turn-pill.waiting-pill {
   border-bottom: 1px solid var(--border);
 }
 
-.splendor-player-identity {
+.jewel-trader-player-identity {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   flex-wrap: wrap;
 }
 
-.splendor-mini-turn-badge {
+.jewel-trader-mini-turn-badge {
   font-size: 0.7rem;
   font-weight: 700;
   padding: 0.15rem 0.5rem;
@@ -6076,7 +6076,7 @@ html[data-theme='light'] .splendor-turn-pill.waiting-pill {
   color: var(--primary);
 }
 
-.splendor-winner-badge {
+.jewel-trader-winner-badge {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
@@ -6089,18 +6089,18 @@ html[data-theme='light'] .splendor-turn-pill.waiting-pill {
   border: 1px solid rgba(245, 158, 11, 0.4);
 }
 
-html[data-theme='light'] .splendor-winner-badge {
+html[data-theme='light'] .jewel-trader-winner-badge {
   color: #b45309;
 }
 
-.splendor-player-score-box {
+.jewel-trader-player-score-box {
   display: flex;
   align-items: center;
   gap: 0.5rem;
 }
 
-.splendor-prestige-pill,
-.splendor-cards-played-pill {
+.jewel-trader-prestige-pill,
+.jewel-trader-cards-played-pill {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
@@ -6111,36 +6111,36 @@ html[data-theme='light'] .splendor-winner-badge {
   font-size: 0.8rem;
 }
 
-.splendor-prestige-pill strong {
+.jewel-trader-prestige-pill strong {
   font-size: 1rem;
   color: var(--amber);
 }
 
-.splendor-player-resources {
+.jewel-trader-player-resources {
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
 }
 
-.splendor-resource-row {
+.jewel-trader-resource-row {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
 }
 
-.splendor-resource-label {
+.jewel-trader-resource-label {
   font-size: 0.76rem;
   font-weight: 600;
   color: var(--text-muted);
 }
 
-.splendor-gem-chips-row {
+.jewel-trader-gem-chips-row {
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem;
 }
 
-.splendor-gem-badge {
+.jewel-trader-gem-badge {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
@@ -6151,14 +6151,14 @@ html[data-theme='light'] .splendor-winner-badge {
   font-weight: 600;
 }
 
-.splendor-visited-nobles-list {
+.jewel-trader-visited-nobles-list {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
   margin-top: 0.25rem;
 }
 
-.splendor-visited-noble-chip {
+.jewel-trader-visited-noble-chip {
   font-size: 0.76rem;
   font-weight: 600;
   padding: 0.2rem 0.55rem;
@@ -6167,14 +6167,14 @@ html[data-theme='light'] .splendor-winner-badge {
   border: 1px solid rgba(168, 85, 247, 0.35);
 }
 
-.splendor-reserved-cards-grid {
+.jewel-trader-reserved-cards-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
   gap: 0.5rem;
   margin-top: 0.35rem;
 }
 
-.splendor-mini-reserved-card {
+.jewel-trader-mini-reserved-card {
   background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -6184,20 +6184,20 @@ html[data-theme='light'] .splendor-winner-badge {
   gap: 0.35rem;
 }
 
-.splendor-mini-reserved-top {
+.jewel-trader-mini-reserved-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
   font-size: 0.8rem;
 }
 
-.splendor-mini-reserved-title {
+.jewel-trader-mini-reserved-title {
   font-size: 0.78rem;
   font-weight: 700;
 }
 
 /* Bank & Gem Selection */
-.splendor-bank-header {
+.jewel-trader-bank-header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -6206,19 +6206,19 @@ html[data-theme='light'] .splendor-winner-badge {
   margin-bottom: 0.85rem;
 }
 
-.splendor-take-mode-tabs {
+.jewel-trader-take-mode-tabs {
   display: flex;
   gap: 0.4rem;
   flex-wrap: wrap;
 }
 
-.splendor-bank-gems-grid {
+.jewel-trader-bank-gems-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
   gap: 0.6rem;
 }
 
-.splendor-bank-gem-tile {
+.jewel-trader-bank-gem-tile {
   display: flex;
   align-items: center;
   gap: 0.65rem;
@@ -6233,17 +6233,17 @@ html[data-theme='light'] .splendor-winner-badge {
   transition: all 0.15s ease;
 }
 
-.splendor-bank-gem-tile:disabled {
+.jewel-trader-bank-gem-tile:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
-.splendor-bank-gem-tile.selected {
+.jewel-trader-bank-gem-tile.selected {
   background: rgba(99, 102, 241, 0.16);
   box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.35);
 }
 
-.splendor-gem-circle {
+.jewel-trader-gem-circle {
   width: 36px;
   height: 36px;
   border-radius: 50%;
@@ -6256,22 +6256,22 @@ html[data-theme='light'] .splendor-winner-badge {
   flex-shrink: 0;
 }
 
-.splendor-bank-gem-meta {
+.jewel-trader-bank-gem-meta {
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
 
-.splendor-bank-gem-meta strong {
+.jewel-trader-bank-gem-meta strong {
   font-size: 0.82rem;
 }
 
-.splendor-bank-gem-meta span {
+.jewel-trader-bank-gem-meta span {
   font-size: 0.72rem;
   color: var(--text-muted);
 }
 
-.splendor-selected-gem-tag {
+.jewel-trader-selected-gem-tag {
   margin-left: auto;
   background: var(--primary);
   color: #fff;
@@ -6281,7 +6281,7 @@ html[data-theme='light'] .splendor-winner-badge {
   border-radius: 999px;
 }
 
-.splendor-discard-box {
+.jewel-trader-discard-box {
   margin-top: 0.85rem;
   padding: 0.75rem;
   border-radius: 10px;
@@ -6292,13 +6292,13 @@ html[data-theme='light'] .splendor-winner-badge {
   gap: 0.5rem;
 }
 
-.splendor-discard-controls {
+.jewel-trader-discard-controls {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
 }
 
-.splendor-discard-stepper {
+.jewel-trader-discard-stepper {
   display: flex;
   align-items: center;
   gap: 0.4rem;
@@ -6309,7 +6309,7 @@ html[data-theme='light'] .splendor-winner-badge {
   border: 1px solid var(--border);
 }
 
-.splendor-bank-submit-bar {
+.jewel-trader-bank-submit-bar {
   margin-top: 0.85rem;
   display: flex;
   align-items: center;
@@ -6318,7 +6318,7 @@ html[data-theme='light'] .splendor-winner-badge {
 }
 
 /* Nobles */
-.splendor-section-title-row {
+.jewel-trader-section-title-row {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -6327,13 +6327,13 @@ html[data-theme='light'] .splendor-winner-badge {
   margin-bottom: 0.75rem;
 }
 
-.splendor-nobles-grid {
+.jewel-trader-nobles-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 0.75rem;
 }
 
-.splendor-noble-tile {
+.jewel-trader-noble-tile {
   background: linear-gradient(135deg, rgba(168, 85, 247, 0.12), var(--bg-panel));
   border: 1px solid rgba(168, 85, 247, 0.38);
   border-radius: 10px;
@@ -6343,14 +6343,14 @@ html[data-theme='light'] .splendor-winner-badge {
   gap: 0.5rem;
 }
 
-.splendor-noble-header {
+.jewel-trader-noble-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
 }
 
-.splendor-noble-pts {
+.jewel-trader-noble-pts {
   background: rgba(245, 158, 11, 0.22);
   color: #fbbf24;
   font-weight: 800;
@@ -6359,16 +6359,16 @@ html[data-theme='light'] .splendor-winner-badge {
   border-radius: 6px;
 }
 
-html[data-theme='light'] .splendor-noble-pts {
+html[data-theme='light'] .jewel-trader-noble-pts {
   color: #b45309;
 }
 
-.splendor-noble-title {
+.jewel-trader-noble-title {
   font-size: 0.88rem;
 }
 
 /* Development Cards Market (Tier 3, Tier 2, Tier 1) */
-.splendor-tier-section {
+.jewel-trader-tier-section {
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
@@ -6377,11 +6377,11 @@ html[data-theme='light'] .splendor-noble-pts {
   border-top: 1px solid var(--border);
 }
 
-.splendor-tier-section:first-of-type {
+.jewel-trader-tier-section:first-of-type {
   margin-top: 0.25rem;
 }
 
-.splendor-tier-header {
+.jewel-trader-tier-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -6389,13 +6389,13 @@ html[data-theme='light'] .splendor-noble-pts {
   flex-wrap: wrap;
 }
 
-.splendor-tier-title {
+.jewel-trader-tier-title {
   display: flex;
   align-items: center;
   gap: 0.55rem;
 }
 
-.splendor-tier-badge {
+.jewel-trader-tier-badge {
   font-size: 0.72rem;
   font-weight: 800;
   padding: 0.18rem 0.55rem;
@@ -6403,41 +6403,41 @@ html[data-theme='light'] .splendor-noble-pts {
   letter-spacing: 0.05em;
 }
 
-.splendor-tier-badge.tier-3 {
+.jewel-trader-tier-badge.tier-3 {
   background: rgba(168, 85, 247, 0.2);
   color: #c084fc;
 }
 
-.splendor-tier-badge.tier-2 {
+.jewel-trader-tier-badge.tier-2 {
   background: rgba(245, 158, 11, 0.2);
   color: #fbbf24;
 }
 
-.splendor-tier-badge.tier-1 {
+.jewel-trader-tier-badge.tier-1 {
   background: rgba(16, 185, 129, 0.2);
   color: #34d399;
 }
 
-html[data-theme='light'] .splendor-tier-badge.tier-3 {
+html[data-theme='light'] .jewel-trader-tier-badge.tier-3 {
   color: #7e22ce;
 }
 
-html[data-theme='light'] .splendor-tier-badge.tier-2 {
+html[data-theme='light'] .jewel-trader-tier-badge.tier-2 {
   color: #b45309;
 }
 
-html[data-theme='light'] .splendor-tier-badge.tier-1 {
+html[data-theme='light'] .jewel-trader-tier-badge.tier-1 {
   color: #047857;
 }
 
-.splendor-deck-status {
+.jewel-trader-deck-status {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   flex-wrap: wrap;
 }
 
-.splendor-deck-count-pill {
+.jewel-trader-deck-count-pill {
   font-size: 0.78rem;
   color: var(--text-muted);
   background: var(--bg-panel);
@@ -6446,13 +6446,13 @@ html[data-theme='light'] .splendor-tier-badge.tier-1 {
   border: 1px solid var(--border);
 }
 
-.splendor-cards-row {
+.jewel-trader-cards-row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
   gap: 0.75rem;
 }
 
-.splendor-dev-card {
+.jewel-trader-dev-card {
   background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -6464,25 +6464,25 @@ html[data-theme='light'] .splendor-tier-badge.tier-1 {
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 
-.splendor-dev-card.card-affordable {
+.jewel-trader-dev-card.card-affordable {
   border-color: rgba(16, 185, 129, 0.65);
   box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.25);
 }
 
-.splendor-dev-card-top {
+.jewel-trader-dev-card-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
 }
 
-.splendor-dev-card-points {
+.jewel-trader-dev-card-points {
   font-size: 1.15rem;
   font-weight: 800;
   color: var(--text-main);
 }
 
-.splendor-card-bonus-pill {
+.jewel-trader-card-bonus-pill {
   font-size: 0.73rem;
   font-weight: 700;
   padding: 0.18rem 0.55rem;
@@ -6490,42 +6490,42 @@ html[data-theme='light'] .splendor-tier-badge.tier-1 {
   border: 1px solid transparent;
 }
 
-.splendor-dev-card-body {
+.jewel-trader-dev-card-body {
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
 }
 
-.splendor-dev-card-title {
+.jewel-trader-dev-card-title {
   font-size: 0.92rem;
   font-weight: 700;
 }
 
-.splendor-dev-card-subtitle {
+.jewel-trader-dev-card-subtitle {
   font-size: 0.74rem;
   color: var(--text-muted);
 }
 
-.splendor-dev-card-costs {
+.jewel-trader-dev-card-costs {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
 }
 
-.splendor-cost-header {
+.jewel-trader-cost-header {
   font-size: 0.72rem;
   font-weight: 600;
   color: var(--text-muted);
 }
 
-.splendor-card-cost-list {
+.jewel-trader-card-cost-list {
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem;
 }
 
-.splendor-cost-chip,
-.splendor-cost-number {
+.jewel-trader-cost-chip,
+.jewel-trader-cost-number {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
@@ -6536,24 +6536,24 @@ html[data-theme='light'] .splendor-tier-badge.tier-1 {
   font-weight: 700;
 }
 
-.splendor-cost-number.req-met {
+.jewel-trader-cost-number.req-met {
   outline: 2px solid var(--green);
 }
 
-.splendor-dev-card-actions {
+.jewel-trader-dev-card-actions {
   display: flex;
   gap: 0.45rem;
   padding-top: 0.35rem;
   border-top: 1px solid var(--border);
 }
 
-.splendor-dev-card-actions .btn {
+.jewel-trader-dev-card-actions .btn {
   flex: 1;
   justify-content: center;
 }
 
 /* Turn Log & Analytics */
-.splendor-log-list {
+.jewel-trader-log-list {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
@@ -6562,7 +6562,7 @@ html[data-theme='light'] .splendor-tier-badge.tier-1 {
   overflow-y: auto;
 }
 
-.splendor-log-item {
+.jewel-trader-log-item {
   display: flex;
   align-items: baseline;
   gap: 0.6rem;
@@ -6572,26 +6572,26 @@ html[data-theme='light'] .splendor-tier-badge.tier-1 {
   background: var(--bg-panel);
 }
 
-.splendor-log-turn {
+.jewel-trader-log-turn {
   font-size: 0.72rem;
   font-weight: 700;
   color: var(--primary);
   min-width: 52px;
 }
 
-.splendor-analytics-section {
+.jewel-trader-analytics-section {
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
 }
 
-.splendor-partner-stat-card {
+.jewel-trader-partner-stat-card {
   display: flex;
   flex-direction: column;
   gap: 0.85rem;
 }
 
-.splendor-partner-stat-header {
+.jewel-trader-partner-stat-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -6599,7 +6599,7 @@ html[data-theme='light'] .splendor-tier-badge.tier-1 {
   flex-wrap: wrap;
 }
 
-.splendor-winrate-badge {
+.jewel-trader-winrate-badge {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
@@ -6611,17 +6611,17 @@ html[data-theme='light'] .splendor-tier-badge.tier-1 {
   font-weight: 700;
 }
 
-html[data-theme='light'] .splendor-winrate-badge {
+html[data-theme='light'] .jewel-trader-winrate-badge {
   color: #047857;
 }
 
-.splendor-stat-metrics-grid {
+.jewel-trader-stat-metrics-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
   gap: 0.6rem;
 }
 
-.splendor-stat-box {
+.jewel-trader-stat-box {
   background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -6631,22 +6631,22 @@ html[data-theme='light'] .splendor-winrate-badge {
   gap: 0.2rem;
 }
 
-.splendor-stat-box span {
+.jewel-trader-stat-box span {
   font-size: 0.73rem;
   color: var(--text-muted);
 }
 
-.splendor-stat-box strong {
+.jewel-trader-stat-box strong {
   font-size: 0.98rem;
 }
 
-.splendor-history-list {
+.jewel-trader-history-list {
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
 }
 
-.splendor-history-row {
+.jewel-trader-history-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -6658,49 +6658,49 @@ html[data-theme='light'] .splendor-winrate-badge {
   border: 1px solid var(--border);
 }
 
-.splendor-history-meta {
+.jewel-trader-history-meta {
   display: flex;
   align-items: center;
   gap: 0.5rem;
 }
 
-.splendor-status-pill {
+.jewel-trader-status-pill {
   font-size: 0.72rem;
   font-weight: 700;
   padding: 0.15rem 0.5rem;
   border-radius: 999px;
 }
 
-.splendor-status-pill.status-completed {
+.jewel-trader-status-pill.status-completed {
   background: rgba(16, 185, 129, 0.18);
   color: #34d399;
 }
 
-.splendor-status-pill.status-forfeited {
+.jewel-trader-status-pill.status-forfeited {
   background: rgba(239, 68, 68, 0.18);
   color: #fca5a5;
 }
 
-.splendor-status-pill.status-active {
+.jewel-trader-status-pill.status-active {
   background: rgba(99, 102, 241, 0.18);
   color: #a5b4fc;
 }
 
-.splendor-history-players {
+.jewel-trader-history-players {
   display: flex;
   align-items: center;
   gap: 1.25rem;
   flex-wrap: wrap;
 }
 
-.splendor-history-player-col {
+.jewel-trader-history-player-col {
   display: flex;
   align-items: center;
   gap: 0.4rem;
   font-size: 0.84rem;
 }
 
-.splendor-history-cards-tag {
+.jewel-trader-history-cards-tag {
   font-size: 0.75rem;
   padding: 0.12rem 0.45rem;
   border-radius: 6px;
@@ -6710,19 +6710,19 @@ html[data-theme='light'] .splendor-winrate-badge {
 }
 
 /* Compact Header & Hamburger Dropdown */
-.splendor-compact-header {
+.jewel-trader-compact-header {
   align-items: center;
 }
 
-.splendor-hamburger-wrap {
+.jewel-trader-hamburger-wrap {
   position: relative;
 }
 
-.splendor-hamburger-btn {
+.jewel-trader-hamburger-btn {
   padding: 0.45rem 0.6rem;
 }
 
-.splendor-hamburger-dropdown {
+.jewel-trader-hamburger-dropdown {
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
@@ -6738,7 +6738,7 @@ html[data-theme='light'] .splendor-winrate-badge {
   z-index: 650;
 }
 
-.splendor-menu-item {
+.jewel-trader-menu-item {
   display: flex;
   align-items: center;
   gap: 0.6rem;
@@ -6754,21 +6754,21 @@ html[data-theme='light'] .splendor-winrate-badge {
   text-align: left;
 }
 
-.splendor-menu-item:hover:not(:disabled) {
+.jewel-trader-menu-item:hover:not(:disabled) {
   background: var(--bg-card-hover);
 }
 
-.splendor-menu-item:disabled {
+.jewel-trader-menu-item:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
-.splendor-menu-item.danger {
+.jewel-trader-menu-item.danger {
   color: var(--red);
 }
 
 /* Spending Money Wager Setup & Badges */
-.splendor-wager-badge {
+.jewel-trader-wager-badge {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
@@ -6781,11 +6781,11 @@ html[data-theme='light'] .splendor-winrate-badge {
   border: 1px solid rgba(234, 179, 8, 0.45);
 }
 
-html[data-theme='light'] .splendor-wager-badge {
+html[data-theme='light'] .jewel-trader-wager-badge {
   color: #a16207;
 }
 
-.splendor-wager-setup-box {
+.jewel-trader-wager-setup-box {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -6793,13 +6793,13 @@ html[data-theme='light'] .splendor-wager-badge {
   margin-top: 0.5rem;
 }
 
-.splendor-setup-row {
+.jewel-trader-setup-row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
   gap: 0.75rem;
 }
 
-.splendor-setup-field {
+.jewel-trader-setup-field {
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
@@ -6808,8 +6808,8 @@ html[data-theme='light'] .splendor-wager-badge {
   color: var(--text-muted);
 }
 
-.splendor-setup-field select,
-.splendor-setup-field input {
+.jewel-trader-setup-field select,
+.jewel-trader-setup-field input {
   padding: 0.5rem 0.7rem;
   border-radius: 8px;
   border: 1px solid var(--border);
@@ -6818,7 +6818,7 @@ html[data-theme='light'] .splendor-wager-badge {
   font-size: 0.9rem;
 }
 
-.splendor-wager-presets-row {
+.jewel-trader-wager-presets-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -6826,13 +6826,13 @@ html[data-theme='light'] .splendor-wager-badge {
   flex-wrap: wrap;
 }
 
-.splendor-wager-chips {
+.jewel-trader-wager-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
 }
 
-.splendor-wager-chip {
+.jewel-trader-wager-chip {
   padding: 0.3rem 0.65rem;
   border-radius: 999px;
   border: 1px solid var(--border);
@@ -6843,25 +6843,25 @@ html[data-theme='light'] .splendor-wager-badge {
   cursor: pointer;
 }
 
-.splendor-wager-chip.active {
+.jewel-trader-wager-chip.active {
   background: var(--primary);
   color: #fff;
   border-color: var(--primary);
 }
 
-.splendor-wager-chip:disabled {
+.jewel-trader-wager-chip:disabled {
   opacity: 0.4;
   cursor: not-allowed;
 }
 
-.splendor-partner-allowances-inline {
+.jewel-trader-partner-allowances-inline {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   flex-wrap: wrap;
 }
 
-.splendor-allowance-pill {
+.jewel-trader-allowance-pill {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
@@ -6872,7 +6872,7 @@ html[data-theme='light'] .splendor-wager-badge {
   border: 1px solid var(--border);
 }
 
-.splendor-setup-actions {
+.jewel-trader-setup-actions {
   display: flex;
   align-items: center;
   gap: 0.55rem;
@@ -6880,7 +6880,7 @@ html[data-theme='light'] .splendor-wager-badge {
 }
 
 /* Interactive Tutorial Highlight & Coachmark */
-.splendor-tutorial-highlight {
+.jewel-trader-tutorial-highlight {
   position: relative;
   z-index: 40;
   border-radius: 12px;
@@ -6888,17 +6888,17 @@ html[data-theme='light'] .splendor-wager-badge {
   transition: box-shadow 0.25s ease;
 }
 
-.splendor-tutorial-coachmark {
+.jewel-trader-tutorial-coachmark {
   position: fixed;
   left: 50%;
   bottom: calc(74px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
   width: min(460px, 94vw);
   z-index: 800;
-  animation: splendorSlideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: jewelTraderSlideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.splendor-tutorial-card {
+.jewel-trader-tutorial-card {
   background: var(--bg-card);
   border: 2px solid var(--accent);
   border-radius: 14px;
@@ -6909,13 +6909,13 @@ html[data-theme='light'] .splendor-wager-badge {
   gap: 0.55rem;
 }
 
-.splendor-tutorial-top {
+.jewel-trader-tutorial-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
-.splendor-tutorial-step-pill {
+.jewel-trader-tutorial-step-pill {
   font-size: 0.72rem;
   font-weight: 800;
   text-transform: uppercase;
@@ -6926,18 +6926,18 @@ html[data-theme='light'] .splendor-wager-badge {
   color: var(--accent);
 }
 
-.splendor-tutorial-card h4 {
+.jewel-trader-tutorial-card h4 {
   font-size: 1rem;
   font-weight: 700;
 }
 
-.splendor-tutorial-card p {
+.jewel-trader-tutorial-card p {
   font-size: 0.84rem;
   color: var(--text-muted);
   line-height: 1.45;
 }
 
-.splendor-tutorial-nav {
+.jewel-trader-tutorial-nav {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -6945,12 +6945,12 @@ html[data-theme='light'] .splendor-wager-badge {
   margin-top: 0.25rem;
 }
 
-.splendor-tutorial-dots {
+.jewel-trader-tutorial-dots {
   display: flex;
   gap: 0.35rem;
 }
 
-.splendor-tut-dot {
+.jewel-trader-tut-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -6958,13 +6958,13 @@ html[data-theme='light'] .splendor-wager-badge {
   cursor: pointer;
 }
 
-.splendor-tut-dot.active {
+.jewel-trader-tut-dot.active {
   background: var(--accent);
   transform: scale(1.2);
 }
 
 /* Fun Screen Animations (Card Purchase, Noble Visit, Victory Confetti) */
-.splendor-fx-overlay {
+.jewel-trader-fx-overlay {
   position: fixed;
   inset: 0;
   z-index: 950;
@@ -6974,10 +6974,10 @@ html[data-theme='light'] .splendor-wager-badge {
   justify-content: center;
   background: rgba(11, 15, 25, 0.45);
   backdrop-filter: blur(2px);
-  animation: splendorFadeIn 0.2s ease-out;
+  animation: jewelTraderFadeIn 0.2s ease-out;
 }
 
-.splendor-fx-banner {
+.jewel-trader-fx-banner {
   background: var(--bg-card);
   border: 2px solid var(--primary);
   border-radius: 16px;
@@ -6987,20 +6987,20 @@ html[data-theme='light'] .splendor-wager-badge {
   gap: 1rem;
   max-width: 90vw;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
-  animation: splendorPopBounce 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: jewelTraderPopBounce 0.42s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.splendor-fx-overlay.fx-win .splendor-fx-banner {
+.jewel-trader-fx-overlay.fx-win .jewel-trader-fx-banner {
   border-color: #eab308;
   background: linear-gradient(135deg, rgba(234, 179, 8, 0.22), var(--bg-card));
 }
 
-.splendor-fx-overlay.fx-noble .splendor-fx-banner {
+.jewel-trader-fx-overlay.fx-noble .jewel-trader-fx-banner {
   border-color: #a855f7;
   background: linear-gradient(135deg, rgba(168, 85, 247, 0.22), var(--bg-card));
 }
 
-.splendor-fx-icon {
+.jewel-trader-fx-icon {
   width: 54px;
   height: 54px;
   border-radius: 14px;
@@ -7012,63 +7012,63 @@ html[data-theme='light'] .splendor-wager-badge {
   flex-shrink: 0;
 }
 
-.splendor-fx-copy {
+.jewel-trader-fx-copy {
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
 }
 
-.splendor-fx-copy strong {
+.jewel-trader-fx-copy strong {
   font-size: 1.15rem;
   font-weight: 800;
 }
 
-.splendor-fx-copy span {
+.jewel-trader-fx-copy span {
   font-size: 0.88rem;
   color: var(--text-muted);
 }
 
-.splendor-fx-particles {
+.jewel-trader-fx-particles {
   position: absolute;
   inset: 0;
   overflow: hidden;
   pointer-events: none;
 }
 
-.splendor-particle {
+.jewel-trader-particle {
   position: absolute;
   top: -20px;
   width: 12px;
   height: 12px;
   border-radius: 3px;
-  animation: splendorParticleFall 2.2s ease-in forwards;
+  animation: jewelTraderParticleFall 2.2s ease-in forwards;
 }
 
-.splendor-particle.p-0 {
+.jewel-trader-particle.p-0 {
   background: #f8fafc;
 }
 
-.splendor-particle.p-1 {
+.jewel-trader-particle.p-1 {
   background: #3b82f6;
 }
 
-.splendor-particle.p-2 {
+.jewel-trader-particle.p-2 {
   background: #10b981;
 }
 
-.splendor-particle.p-3 {
+.jewel-trader-particle.p-3 {
   background: #ef4444;
 }
 
-.splendor-particle.p-4 {
+.jewel-trader-particle.p-4 {
   background: #eab308;
 }
 
-.splendor-particle.p-5 {
+.jewel-trader-particle.p-5 {
   background: #a855f7;
 }
 
-@keyframes splendorPopBounce {
+@keyframes jewelTraderPopBounce {
   0% {
     opacity: 0;
     transform: scale(0.75) translateY(20px);
@@ -7085,7 +7085,7 @@ html[data-theme='light'] .splendor-wager-badge {
   }
 }
 
-@keyframes splendorParticleFall {
+@keyframes jewelTraderParticleFall {
   0% {
     transform: translateY(0) rotate(0deg) scale(1);
     opacity: 1;
@@ -7097,7 +7097,7 @@ html[data-theme='light'] .splendor-wager-badge {
   }
 }
 
-@keyframes splendorSlideUp {
+@keyframes jewelTraderSlideUp {
   0% {
     opacity: 0;
     transform: translate(-50%, 16px);
@@ -7109,7 +7109,7 @@ html[data-theme='light'] .splendor-wager-badge {
   }
 }
 
-@keyframes splendorFadeIn {
+@keyframes jewelTraderFadeIn {
   from {
     opacity: 0;
   }
@@ -7120,62 +7120,62 @@ html[data-theme='light'] .splendor-wager-badge {
 }
 
 @media (max-width: 768px) {
-  .splendor-cards-row {
+  .jewel-trader-cards-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.5rem;
   }
 
-  .splendor-dev-card {
+  .jewel-trader-dev-card {
     padding: 0.6rem;
     gap: 0.45rem;
   }
 
-  .splendor-dev-card-points {
+  .jewel-trader-dev-card-points {
     font-size: 1rem;
   }
 
-  .splendor-dev-card-title {
+  .jewel-trader-dev-card-title {
     font-size: 0.82rem;
   }
 
-  .splendor-cost-chip,
-  .splendor-cost-number {
+  .jewel-trader-cost-chip,
+  .jewel-trader-cost-number {
     font-size: 0.7rem;
     padding: 0.14rem 0.4rem;
   }
 
-  .splendor-bank-gems-grid {
+  .jewel-trader-bank-gems-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.45rem;
   }
 
-  .splendor-bank-gem-tile {
+  .jewel-trader-bank-gem-tile {
     padding: 0.45rem 0.5rem;
     gap: 0.45rem;
   }
 
-  .splendor-gem-circle {
+  .jewel-trader-gem-circle {
     width: 30px;
     height: 30px;
     font-size: 0.85rem;
   }
 
-  .splendor-bank-gem-meta strong {
+  .jewel-trader-bank-gem-meta strong {
     font-size: 0.76rem;
   }
 
-  .splendor-turn-banner-actions,
-  .splendor-setup-actions {
+  .jewel-trader-turn-banner-actions,
+  .jewel-trader-setup-actions {
     width: 100%;
   }
 
-  .splendor-turn-banner-actions .btn,
-  .splendor-setup-actions .btn {
+  .jewel-trader-turn-banner-actions .btn,
+  .jewel-trader-setup-actions .btn {
     flex: 1;
     justify-content: center;
   }
 
-  .splendor-hamburger-dropdown {
+  .jewel-trader-hamburger-dropdown {
     position: fixed;
     left: 12px;
     right: 12px;
@@ -7187,7 +7187,7 @@ html[data-theme='light'] .splendor-wager-badge {
 }
 
 @media (max-width: 380px) {
-  .splendor-bank-gems-grid {
+  .jewel-trader-bank-gems-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

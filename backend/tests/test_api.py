@@ -2545,11 +2545,11 @@ def test_facelift_modules_household_and_spending_money_sync(client):
         "Admin Planning",
         "Recurring Tasks",
         "Games",
-        "Splendor",
+        "Jewel Trader",
         "Weekly Recap",
     ]
-    splendor_mod = next(m for m in mods if m["id"] == "splendor")
-    assert splendor_mod["parent_id"] == "games"
+    jewel_trader_mod = next(m for m in mods if m["id"] == "jewel_trader")
+    assert jewel_trader_mod["parent_id"] == "games"
 
     # 2. Verify Spending Money budget was created from partner profile
     summary = client.get("/api/finance/summary?month=2026-11", headers=headers).get_json()
@@ -2573,25 +2573,38 @@ def test_facelift_modules_household_and_spending_money_sync(client):
     alex_p = next(p for p in setup_data["partners"] if p["id"] == alex_id)
     assert alex_p["monthly_fun_allowance"] == 450.0
 
-    # 4. Updating household_name & starting_budget_month via PUT /api/auth/household
+    # 4. Updating household_name, starting_budget_month & timezone via PUT /api/auth/household
     hh_res = client.put(
         "/api/auth/household",
         headers=headers,
-        json={"household_name": "Smith", "starting_budget_month": "2026-06"},
+        json={
+            "household_name": "Smith",
+            "starting_budget_month": "2026-06",
+            "timezone": "America/New_York",
+        },
     )
     assert hh_res.status_code == 200
     assert hh_res.get_json()["household_name"] == "Smith"
     assert hh_res.get_json()["starting_budget_month"] == "2026-06"
+    assert hh_res.get_json()["timezone"] == "America/New_York"
+
+    bad_tz_res = client.put(
+        "/api/auth/household",
+        headers=headers,
+        json={"timezone": "Not/A_Real_Zone"},
+    )
+    assert bad_tz_res.status_code == 400
 
     setup_after = client.get("/api/auth/setup-status", headers=headers).get_json()
     assert setup_after["starting_budget_month"] == "2026-06"
+    assert setup_after["timezone"] == "America/New_York"
 
     sum_after = client.get("/api/finance/summary?month=2026-06", headers=headers).get_json()
     assert sum_after["starting_budget_month"] == "2026-06"
     assert "2026-06" in sum_after["available_months"]
 
 
-def test_splendor_game_turns_bump_cooldown_forfeit_and_analytics(client):
+def test_jewel_trader_game_turns_bump_cooldown_forfeit_and_analytics(client):
     res = client.post(
         "/api/auth/partners",
         json={
@@ -2599,13 +2612,13 @@ def test_splendor_game_turns_bump_cooldown_forfeit_and_analytics(client):
             "partners": [
                 {
                     "name": "Alex",
-                    "email": "alex@splendor.local",
+                    "email": "alex@jeweltrader.local",
                     "password": "Password123!",
                     "monthly_fun_allowance": 200,
                 },
                 {
                     "name": "Jordan",
-                    "email": "jordan@splendor.local",
+                    "email": "jordan@jeweltrader.local",
                     "password": "Password123!",
                     "monthly_fun_allowance": 200,
                 },
@@ -2620,12 +2633,12 @@ def test_splendor_game_turns_bump_cooldown_forfeit_and_analytics(client):
 
     p2_login = client.post(
         "/api/auth/login",
-        json={"email": "jordan@splendor.local", "password": "Password123!"},
+        json={"email": "jordan@jeweltrader.local", "password": "Password123!"},
     )
     auth_p2 = {"Authorization": f"Bearer {p2_login.get_json()['token']}"}
 
     # 1. Check initial state & catalog summary (90 cards, 10 nobles)
-    init_state = client.get("/api/splendor/state", headers=auth_p1).get_json()
+    init_state = client.get("/api/jewel-trader/state", headers=auth_p1).get_json()
     assert init_state["active_game"] is None
     assert init_state["catalog_summary"]["total_development_cards"] == 90
     assert init_state["catalog_summary"]["tier_1_cards"] == 40
@@ -2635,7 +2648,7 @@ def test_splendor_game_turns_bump_cooldown_forfeit_and_analytics(client):
 
     # 2. Start a new game with P1 going first
     new_res = client.post(
-        "/api/splendor/new",
+        "/api/jewel-trader/new",
         headers=auth_p1,
         json={"first_turn_partner_id": p1_id},
     )
@@ -2653,23 +2666,23 @@ def test_splendor_game_turns_bump_cooldown_forfeit_and_analytics(client):
     assert game["state"]["deck_counts"]["3"] == 16
 
     # 3. Partner 2 (not their turn) sends a bump notification to Partner 1
-    bump_res = client.post(f"/api/splendor/{game_id}/bump", headers=auth_p2)
+    bump_res = client.post(f"/api/jewel-trader/{game_id}/bump", headers=auth_p2)
     assert bump_res.status_code == 200
     assert bump_res.get_json()["bumped"] is True
     assert bump_res.get_json()["game"]["bump_available"] is False
 
     # Second bump within 24 hours is blocked with 429 cooldown
-    bump_again = client.post(f"/api/splendor/{game_id}/bump", headers=auth_p2)
+    bump_again = client.post(f"/api/jewel-trader/{game_id}/bump", headers=auth_p2)
     assert bump_again.status_code == 429
     assert "24 hours" in bump_again.get_json()["error"]
 
     # Verify Partner 1 received the bump notification
     p1_notifs = client.get("/api/notifications", headers=auth_p1).get_json()["notifications"]
-    assert any(n["notif_type"] == "splendor_bump" and n["link_tab"] == "games" for n in p1_notifs)
+    assert any(n["notif_type"] == "jewel_trader_bump" and n["link_tab"] == "games" for n in p1_notifs)
 
     # 4. Partner 1 takes 3 different gems
     t1_res = client.post(
-        f"/api/splendor/{game_id}/turn",
+        f"/api/jewel-trader/{game_id}/turn",
         headers=auth_p1,
         json={"action": "take_different", "gems": ["white", "blue", "green"]},
     )
@@ -2681,7 +2694,7 @@ def test_splendor_game_turns_bump_cooldown_forfeit_and_analytics(client):
 
     # 5. Partner 2 takes 2 red gems (4 in bank initially)
     t2_res = client.post(
-        f"/api/splendor/{game_id}/turn",
+        f"/api/jewel-trader/{game_id}/turn",
         headers=auth_p2,
         json={"action": "take_same", "gem": "red"},
     )
@@ -2694,7 +2707,7 @@ def test_splendor_game_turns_bump_cooldown_forfeit_and_analytics(client):
     # 6. Partner 1 reserves a card from Tier 1 board & gets 1 gold token
     card_to_reserve = g_after_t2["state"]["board"]["1"][0]["id"]
     t3_res = client.post(
-        f"/api/splendor/{game_id}/turn",
+        f"/api/jewel-trader/{game_id}/turn",
         headers=auth_p1,
         json={"action": "reserve", "card_id": card_to_reserve},
     )
@@ -2704,7 +2717,7 @@ def test_splendor_game_turns_bump_cooldown_forfeit_and_analytics(client):
     assert g_after_t3["state"]["players"][str(p1_id)]["tokens"]["gold"] == 1
 
     # 7. Partner 2 forfeits the game -> Partner 1 wins, stats recorded
-    forfeit_res = client.post(f"/api/splendor/{game_id}/forfeit", headers=auth_p2)
+    forfeit_res = client.post(f"/api/jewel-trader/{game_id}/forfeit", headers=auth_p2)
     assert forfeit_res.status_code == 200
     f_data = forfeit_res.get_json()
     assert f_data["game"]["status"] == "forfeited"
@@ -2722,7 +2735,7 @@ def test_splendor_game_turns_bump_cooldown_forfeit_and_analytics(client):
     # 8. Start a second game with a $25 Spending Money wager (current month only)
     # First verify wager > 200 is rejected
     over_wager = client.post(
-        "/api/splendor/new",
+        "/api/jewel-trader/new",
         headers=auth_p1,
         json={"first_turn_partner_id": p1_id, "wager_amount": 500},
     )
@@ -2730,7 +2743,7 @@ def test_splendor_game_turns_bump_cooldown_forfeit_and_analytics(client):
     assert "exceeds" in over_wager.get_json()["error"]
 
     g2_res = client.post(
-        "/api/splendor/new",
+        "/api/jewel-trader/new",
         headers=auth_p1,
         json={"first_turn_partner_id": p1_id, "wager_amount": 25.0},
     )
@@ -2741,7 +2754,7 @@ def test_splendor_game_turns_bump_cooldown_forfeit_and_analytics(client):
     assert g2["wager_amount"] == 25.0
 
     # Partner 2 forfeits Game #2 -> Partner 1 wins $25 Spending Money for wager_month ONLY
-    f2_res = client.post(f"/api/splendor/{g2_id}/forfeit", headers=auth_p2)
+    f2_res = client.post(f"/api/jewel-trader/{g2_id}/forfeit", headers=auth_p2)
     assert f2_res.status_code == 200
     f2_data = f2_res.get_json()
     assert f2_data["game"]["wager_settled"] is True
@@ -2759,8 +2772,10 @@ def test_splendor_game_turns_bump_cooldown_forfeit_and_analytics(client):
     assert alex_curr["monthly_limit"] == 225.0
     assert jordan_curr["monthly_limit"] == 175.0
 
-    # Verify next month (e.g. 2026-12) still uses the baseline $200.00 each (current month only!)
-    next_sum = client.get("/api/finance/summary?month=2026-12", headers=auth_p1).get_json()
+    # Verify next month still uses the baseline $200.00 each (current month only!)
+    wy, wm = map(int, wager_month.split("-"))
+    next_month = f"{wy + 1}-01" if wm == 12 else f"{wy}-{wm + 1:02d}"
+    next_sum = client.get(f"/api/finance/summary?month={next_month}", headers=auth_p1).get_json()
     alex_next = next(b for b in next_sum["budgets"] if b["category"] == "Alex's Spending Money")
     jordan_next = next(b for b in next_sum["budgets"] if b["category"] == "Jordan's Spending Money")
     assert alex_next["monthly_limit"] == 200.0

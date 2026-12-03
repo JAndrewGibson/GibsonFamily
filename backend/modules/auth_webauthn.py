@@ -4,6 +4,7 @@ import json
 import re
 import secrets
 from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import requests
 from flask import Blueprint, current_app, g, jsonify, make_response, request
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -62,6 +63,29 @@ def _get_partners_with_passkeys(db):
     return partners, len(creds)
 
 
+DEFAULT_TIMEZONE = "America/Los_Angeles"
+
+
+def _is_valid_timezone(val: str) -> bool:
+    tz = (val or "").strip()
+    if not tz:
+        return False
+    try:
+        ZoneInfo(tz)
+        return True
+    except (ZoneInfoNotFoundError, Exception):
+        return False
+
+
+def _get_household_timezone(db) -> str:
+    row = db.execute(
+        "SELECT value FROM app_settings WHERE key = 'timezone'"
+    ).fetchone()
+    if row and _is_valid_timezone(row["value"]):
+        return row["value"].strip()
+    return DEFAULT_TIMEZONE
+
+
 def _is_valid_ym(val: str) -> bool:
     return bool(re.match(r"^\d{4}-(0[1-9]|1[0-2])$", (val or "").strip()))
 
@@ -90,6 +114,7 @@ def setup_status():
     ).fetchone()
     household_name = household_row["value"] if household_row else "Our Household"
     starting_budget_month = _get_starting_budget_month(db)
+    household_timezone = _get_household_timezone(db)
 
     partners, total_passkeys = _get_partners_with_passkeys(db)
 
@@ -101,6 +126,7 @@ def setup_status():
             "current_partner": g.current_partner,
             "household_name": household_name,
             "starting_budget_month": starting_budget_month,
+            "timezone": household_timezone,
             "partners": partners,
             "total_passkeys": total_passkeys,
         })
@@ -123,6 +149,7 @@ def setup_status():
         "current_partner": None,
         "household_name": household_name,
         "starting_budget_month": None,
+        "timezone": None,
         "partners": public_partners,
         "total_passkeys": total_passkeys,
     })
@@ -495,6 +522,16 @@ def update_household_settings():
         )
         updated["starting_budget_month"] = starting_month
 
+    if "timezone" in data:
+        tz_val = (data.get("timezone") or "").strip()
+        if not _is_valid_timezone(tz_val):
+            return jsonify({"error": "Invalid IANA timezone"}), 400
+        db.execute(
+            "INSERT OR REPLACE INTO app_settings (key, value) VALUES ('timezone', ?)",
+            (tz_val,),
+        )
+        updated["timezone"] = tz_val
+
     if not updated:
         return jsonify({"error": "No valid household settings provided"}), 400
 
@@ -503,6 +540,7 @@ def update_household_settings():
     return jsonify({
         "household_name": household_row["value"] if household_row else "Our Household",
         "starting_budget_month": _get_starting_budget_month(db),
+        "timezone": _get_household_timezone(db),
     })
 
 
@@ -597,7 +635,7 @@ def reset_all_data():
     for table in [
         "recap_clip_comments",
         "recap_clips",
-        "splendor_games",
+        "jewel_trader_games",
         "closed_months",
         "monthly_income_projections",
         "push_subscriptions",
@@ -1018,7 +1056,7 @@ def delete_account():
     # If no partners remain in the household, purge remaining shared financial data and reset onboarding
     if remaining_after == 0:
         for table in [
-            "splendor_games",
+            "jewel_trader_games",
             "closed_months",
             "monthly_income_projections",
             "future_purchases",

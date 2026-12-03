@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { apiFetch } from '../api';
+import { apiFetch, formatDateInTimezone } from '../api';
 import InfoTip from './InfoTip';
 import {
   AlertTriangle,
@@ -250,7 +250,7 @@ export default function MonthCloseModal({
                     <div>
                       <div style={{ fontWeight: 600, fontSize: '0.9rem', color: '#10b981' }}>
                         This month was closed on{' '}
-                        {status.closed_at ? new Date(status.closed_at).toLocaleDateString() : 'earlier'}
+                        {status.closed_at ? formatDateInTimezone(status.closed_at) : 'earlier'}
                         {status.closed_by_partner_name ? ` by ${status.closed_by_partner_name}` : ''}.
                       </div>
                       <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap', marginTop: '0.15rem' }}>

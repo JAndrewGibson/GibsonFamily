@@ -2705,7 +2705,7 @@ export default function MonthRecapModal({
                         <span>✅ Tasks Done: <strong>{funFacts.household_activity?.recurring_tasks_completed || 0}</strong></span>
                         <span>🛒 Groceries: <strong>{funFacts.household_activity?.groceries_checked || 0}</strong></span>
                         <span>🎁 Gifts Revealed: <strong>{funFacts.gifts_revealed?.count || 0}</strong></span>
-                        <span>💎 Splendor Games: <strong>{funFacts.household_activity?.splendor_games_completed || 0}</strong></span>
+                        <span>💎 Jewel Trader Games: <strong>{funFacts.household_activity?.jewel_trader_games_completed || 0}</strong></span>
                       </div>
                     </div>
                   </div>

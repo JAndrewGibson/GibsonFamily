@@ -11,7 +11,7 @@ from backend.modules.finance import (
     resolve_partner_spending_money_category,
 )
 
-splendor_bp = Blueprint("splendor", __name__, url_prefix="/api/splendor")
+jewel_trader_bp = Blueprint("jewel_trader", __name__, url_prefix="/api/jewel-trader")
 
 GEM_COLORS = ["white", "blue", "green", "red", "black"]
 ALL_TOKEN_TYPES = ["white", "blue", "green", "red", "black", "gold"]
@@ -49,7 +49,7 @@ CARD_TYPE_TITLES = {
     },
 }
 
-# Official 90 Splendor Development Cards (40 Tier 1, 30 Tier 2, 20 Tier 3)
+# Official 90 Jewel Trader Development Cards (40 Tier 1, 30 Tier 2, 20 Tier 3)
 # Format: (id, tier, bonus, points, {cost})
 RAW_CARDS = [
     # --- TIER 1 (40 cards: 8 per bonus color) ---
@@ -322,7 +322,7 @@ def _create_initial_game_state(
 
     all_nobles = [_serialize_noble(n) for n in RAW_NOBLES]
     random.shuffle(all_nobles)
-    # 2-player Splendor uses 3 nobles (players + 1)
+    # 2-player Jewel Trader uses 3 nobles (players + 1)
     selected_nobles = all_nobles[:3]
 
     board = {
@@ -354,7 +354,7 @@ def _create_initial_game_state(
     )
 
     return {
-        # Official 2-player Splendor rules: 4 of each gem color, 5 gold jokers
+        # Official 2-player Jewel Trader rules: 4 of each gem color, 5 gold jokers
         "bank": {
             "white": 4,
             "blue": 4,
@@ -376,7 +376,7 @@ def _create_initial_game_state(
         "move_log": [
             {
                 "turn": 0,
-                "text": f"New game of Splendor started!{wager_note}",
+                "text": f"New game of Jewel Trader started!{wager_note}",
                 "timestamp": datetime.now(timezone.utc).isoformat(),
             }
         ],
@@ -422,7 +422,7 @@ def _can_afford_card(p_state: dict, card: dict) -> tuple[bool, dict]:
 
 
 def _check_and_award_noble(state: dict, p_state: dict) -> dict | None:
-    """In Splendor, at the end of a turn a player may receive at most 1 visiting Noble if eligible."""
+    """In Jewel Trader, at the end of a turn a player may receive at most 1 visiting Noble if eligible."""
     bonuses = p_state.get("bonuses", {})
     remaining_nobles = []
     awarded = None
@@ -515,7 +515,7 @@ def _build_analytics(db, partners: list[dict]) -> dict:
                player1_nobles_count, player2_nobles_count,
                turns_count, wager_amount, wager_month, wager_settled,
                created_at, completed_at
-        FROM splendor_games
+        FROM jewel_trader_games
         ORDER BY id DESC
         """
     ).fetchall()
@@ -653,8 +653,8 @@ def _build_analytics(db, partners: list[dict]) -> dict:
     }
 
 
-@splendor_bp.route("/state", methods=["GET"])
-def get_splendor_state():
+@jewel_trader_bp.route("/state", methods=["GET"])
+def get_jewel_trader_state():
     db = get_db()
     current_ym = _get_current_budget_month(db)
     partners = [
@@ -671,14 +671,14 @@ def get_splendor_state():
     partners_by_id = {p["id"]: p for p in partners}
 
     active_row = db.execute(
-        "SELECT * FROM splendor_games WHERE status = 'active' ORDER BY id DESC LIMIT 1"
+        "SELECT * FROM jewel_trader_games WHERE status = 'active' ORDER BY id DESC LIMIT 1"
     ).fetchone()
 
     active_game = _format_game_row(active_row, partners_by_id) if active_row else None
     latest_finished_row = None
     if not active_game:
         latest_finished_row = db.execute(
-            "SELECT * FROM splendor_games WHERE status IN ('completed', 'forfeited') ORDER BY id DESC LIMIT 1"
+            "SELECT * FROM jewel_trader_games WHERE status IN ('completed', 'forfeited') ORDER BY id DESC LIMIT 1"
         ).fetchone()
     latest_finished_game = (
         _format_game_row(latest_finished_row, partners_by_id)
@@ -705,8 +705,8 @@ def get_splendor_state():
     })
 
 
-@splendor_bp.route("/new", methods=["POST"])
-def create_new_splendor_game():
+@jewel_trader_bp.route("/new", methods=["POST"])
+def create_new_jewel_trader_game():
     actor = g.current_partner
     db = get_db()
     current_ym = _get_current_budget_month(db)
@@ -717,10 +717,10 @@ def create_new_splendor_game():
         ).fetchall()
     ]
     if len(partners) < 2:
-        return jsonify({"error": "Two partner accounts are required to play Splendor."}), 400
+        return jsonify({"error": "Two partner accounts are required to play Jewel Trader."}), 400
 
     existing = db.execute(
-        "SELECT id FROM splendor_games WHERE status = 'active' ORDER BY id DESC LIMIT 1"
+        "SELECT id FROM jewel_trader_games WHERE status = 'active' ORDER BY id DESC LIMIT 1"
     ).fetchone()
     if existing:
         return jsonify({"error": "An active game is already in progress. Finish or forfeit it first."}), 400
@@ -765,7 +765,7 @@ def create_new_splendor_game():
 
     cur = db.execute(
         """
-        INSERT INTO splendor_games (
+        INSERT INTO jewel_trader_games (
             status, player1_id, player2_id, current_turn_partner_id,
             player1_points, player2_points, player1_cards_played, player2_cards_played,
             player1_nobles_count, player2_nobles_count, turns_count,
@@ -783,14 +783,14 @@ def create_new_splendor_game():
         db,
         recipient_partner_id=other_partner_id,
         actor_partner_id=actor["id"],
-        notif_type="splendor_new_game",
-        title=f"{actor['name']} started a new game of Splendor!{wager_msg}",
-        message="Open the Splendor board to collect gems, reserve cards, and race to 15 Prestige Points.",
+        notif_type="jewel_trader_new_game",
+        title=f"{actor['name']} started a new game of Jewel Trader!{wager_msg}",
+        message="Open the Jewel Trader board to collect gems, reserve cards, and race to 15 Prestige Points.",
         link_tab="games",
         reference_id=game_id,
     )
 
-    row = db.execute("SELECT * FROM splendor_games WHERE id = ?", (game_id,)).fetchone()
+    row = db.execute("SELECT * FROM jewel_trader_games WHERE id = ?", (game_id,)).fetchone()
     partners_by_id = {p["id"]: p for p in partners}
     return jsonify({
         "game": _format_game_row(row, partners_by_id),
@@ -824,11 +824,11 @@ def _validate_and_apply_discard(p_state: dict, bank: dict, return_tokens: dict) 
     return None
 
 
-@splendor_bp.route("/<int:game_id>/turn", methods=["POST"])
-def play_splendor_turn(game_id: int):
+@jewel_trader_bp.route("/<int:game_id>/turn", methods=["POST"])
+def play_jewel_trader_turn(game_id: int):
     actor = g.current_partner
     db = get_db()
-    row = db.execute("SELECT * FROM splendor_games WHERE id = ?", (game_id,)).fetchone()
+    row = db.execute("SELECT * FROM jewel_trader_games WHERE id = ?", (game_id,)).fetchone()
     if not row:
         return jsonify({"error": "Game not found."}), 404
     if row["status"] != "active":
@@ -1099,7 +1099,7 @@ def play_splendor_turn(game_id: int):
 
     db.execute(
         """
-        UPDATE splendor_games
+        UPDATE jewel_trader_games
         SET status = ?,
             current_turn_partner_id = ?,
             winner_partner_id = ?,
@@ -1140,8 +1140,8 @@ def play_splendor_turn(game_id: int):
             db,
             recipient_partner_id=other_partner_id,
             actor_partner_id=actor["id"],
-            notif_type="splendor_game_over",
-            title="Splendor Game Finished!",
+            notif_type="jewel_trader_game_over",
+            title="Jewel Trader Game Finished!",
             message=action_summary,
             link_tab="games",
             reference_id=game_id,
@@ -1160,7 +1160,7 @@ def play_splendor_turn(game_id: int):
         p["current_spending_money_limit"] = lim
 
     partners_by_id = {p["id"]: p for p in partners}
-    updated_row = db.execute("SELECT * FROM splendor_games WHERE id = ?", (game_id,)).fetchone()
+    updated_row = db.execute("SELECT * FROM jewel_trader_games WHERE id = ?", (game_id,)).fetchone()
     return jsonify({
         "game": _format_game_row(updated_row, partners_by_id),
         "analytics": _build_analytics(db, partners),
@@ -1175,11 +1175,11 @@ def play_splendor_turn(game_id: int):
     })
 
 
-@splendor_bp.route("/<int:game_id>/forfeit", methods=["POST"])
-def forfeit_splendor_game(game_id: int):
+@jewel_trader_bp.route("/<int:game_id>/forfeit", methods=["POST"])
+def forfeit_jewel_trader_game(game_id: int):
     actor = g.current_partner
     db = get_db()
-    row = db.execute("SELECT * FROM splendor_games WHERE id = ?", (game_id,)).fetchone()
+    row = db.execute("SELECT * FROM jewel_trader_games WHERE id = ?", (game_id,)).fetchone()
     if not row:
         return jsonify({"error": "Game not found."}), 404
     if row["status"] != "active":
@@ -1248,7 +1248,7 @@ def forfeit_splendor_game(game_id: int):
 
     db.execute(
         """
-        UPDATE splendor_games
+        UPDATE jewel_trader_games
         SET status = 'forfeited',
             winner_partner_id = ?,
             forfeited_by_partner_id = ?,
@@ -1281,14 +1281,14 @@ def forfeit_splendor_game(game_id: int):
         db,
         recipient_partner_id=winner_id,
         actor_partner_id=actor["id"],
-        notif_type="splendor_forfeit",
-        title=f"{actor['name']} forfeited Splendor — You Win!",
+        notif_type="jewel_trader_forfeit",
+        title=f"{actor['name']} forfeited Jewel Trader — You Win!",
         message=f"You won Game #{game_id}!{wager_note}",
         link_tab="games",
         reference_id=game_id,
     )
 
-    updated_row = db.execute("SELECT * FROM splendor_games WHERE id = ?", (game_id,)).fetchone()
+    updated_row = db.execute("SELECT * FROM jewel_trader_games WHERE id = ?", (game_id,)).fetchone()
     return jsonify({
         "game": _format_game_row(updated_row, partners_by_id),
         "analytics": _build_analytics(db, partners),
@@ -1301,11 +1301,11 @@ def forfeit_splendor_game(game_id: int):
     })
 
 
-@splendor_bp.route("/<int:game_id>/bump", methods=["POST"])
+@jewel_trader_bp.route("/<int:game_id>/bump", methods=["POST"])
 def bump_partner_turn(game_id: int):
     actor = g.current_partner
     db = get_db()
-    row = db.execute("SELECT * FROM splendor_games WHERE id = ?", (game_id,)).fetchone()
+    row = db.execute("SELECT * FROM jewel_trader_games WHERE id = ?", (game_id,)).fetchone()
     if not row:
         return jsonify({"error": "Game not found."}), 404
     if row["status"] != "active":
@@ -1338,7 +1338,7 @@ def bump_partner_turn(game_id: int):
     now_iso = now_dt.isoformat()
     db.execute(
         """
-        UPDATE splendor_games
+        UPDATE jewel_trader_games
         SET last_bump_at = ?,
             last_bump_by_partner_id = ?,
             updated_at = datetime('now')
@@ -1353,8 +1353,8 @@ def bump_partner_turn(game_id: int):
         db,
         recipient_partner_id=recipient_id,
         actor_partner_id=actor["id"],
-        notif_type="splendor_bump",
-        title=f"💎 {actor['name']} bumped you in Splendor!",
+        notif_type="jewel_trader_bump",
+        title=f"💎 {actor['name']} bumped you in Jewel Trader!",
         message=f"It's your turn in Game #{game_id} ({row['player1_points']} - {row['player2_points']} pts). Tap to play your move!",
         link_tab="games",
         reference_id=game_id,
@@ -1367,7 +1367,7 @@ def bump_partner_turn(game_id: int):
         ).fetchall()
     ]
     partners_by_id = {p["id"]: p for p in partners}
-    updated_row = db.execute("SELECT * FROM splendor_games WHERE id = ?", (game_id,)).fetchone()
+    updated_row = db.execute("SELECT * FROM jewel_trader_games WHERE id = ?", (game_id,)).fetchone()
     return jsonify({
         "bumped": True,
         "game": _format_game_row(updated_row, partners_by_id),

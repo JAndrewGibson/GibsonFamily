@@ -290,3 +290,92 @@ export function isIOSNotStandalone() {
     (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
   return !standalone;
 }
+
+export function getEffectiveTimezone(timezone) {
+  if (timezone) return timezone;
+  const fromCookie = getCookie('gibson_timezone', '');
+  if (fromCookie) return fromCookie;
+  try {
+    const resolved = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (resolved) return resolved;
+  } catch {
+    // ignore
+  }
+  return 'America/Los_Angeles';
+}
+
+/**
+ * Parses backend timestamps (including SQLite UTC "YYYY-MM-DD HH:MM:SS" without 'Z') as UTC.
+ */
+export function parseUtcTimestamp(ts) {
+  if (!ts) return null;
+  if (ts instanceof Date) return Number.isNaN(ts.getTime()) ? null : ts;
+  let str = String(ts).trim();
+  if (!str) return null;
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(str)) {
+    str = str.replace(' ', 'T') + 'Z';
+  } else if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(str)) {
+    str += 'Z';
+  }
+  const d = new Date(str);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function _formatWithTz(date, tz, options) {
+  try {
+    return new Intl.DateTimeFormat('en-US', { ...options, timeZone: tz }).format(date);
+  } catch {
+    return new Intl.DateTimeFormat('en-US', options).format(date);
+  }
+}
+
+function _ymdInTz(date, tz) {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(date);
+  } catch {
+    return new Intl.DateTimeFormat('en-CA', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(date);
+  }
+}
+
+/**
+ * Formats a UTC timestamp into the household's configured timezone (e.g. "Today, 7:24 PM" or "Dec 2, 7:24 PM").
+ */
+export function formatDateTimeInTimezone(ts, timezone) {
+  const d = parseUtcTimestamp(ts);
+  if (!d) return ts ? String(ts) : '';
+  const tz = getEffectiveTimezone(timezone);
+  const timeStr = _formatWithTz(d, tz, { hour: 'numeric', minute: '2-digit' });
+  const now = new Date();
+  const itemYmd = _ymdInTz(d, tz);
+  const todayYmd = _ymdInTz(now, tz);
+  if (itemYmd === todayYmd) {
+    return `Today, ${timeStr}`;
+  }
+  const yesterday = new Date(now.getTime() - 86400000);
+  if (itemYmd === _ymdInTz(yesterday, tz)) {
+    return `Yesterday, ${timeStr}`;
+  }
+  const sameYear = itemYmd.slice(0, 4) === todayYmd.slice(0, 4);
+  const dateStr = _formatWithTz(d, tz, {
+    month: 'short',
+    day: 'numeric',
+    ...(sameYear ? {} : { year: 'numeric' }),
+  });
+  return `${dateStr}, ${timeStr}`;
+}
+
+export function formatDateInTimezone(ts, timezone) {
+  const d = parseUtcTimestamp(ts);
+  if (!d) return ts ? String(ts) : '';
+  const tz = getEffectiveTimezone(timezone);
+  return _formatWithTz(d, tz, { month: 'short', day: 'numeric', year: 'numeric' });
+}

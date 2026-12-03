@@ -97,7 +97,7 @@ const TUTORIAL_STEPS = [
   {
     id: 'welcome',
     targetSection: 'status',
-    title: 'Welcome to Splendor!',
+    title: 'Welcome to Jewel Trader!',
     description:
       'Race your partner to 15 Prestige Points! You can even wager part of your monthly Spending Money budget on the match. Whoever wins gets their Spending Money increased by the wager for the current month!',
   },
@@ -162,7 +162,7 @@ function formatCooldown(seconds) {
   return `${mins}m`;
 }
 
-export default function SplendorModule({
+export default function JewelTraderModule({
   activePartner,
   partners = [],
   onDataChanged,
@@ -192,10 +192,10 @@ export default function SplendorModule({
   const [showNewGameModal, setShowNewGameModal] = useState(false);
   const [confirmForfeit, setConfirmForfeit] = useState(false);
   const [tutorialStepIndex, setTutorialStepIndex] = useState(() => {
-    const seen = getCookie('gibson_splendor_tutorial_seen', '');
+    const seen = getCookie('gibson_jewel_trader_tutorial_seen', '');
     if (seen === '1') return null;
     try {
-      if (window.localStorage.getItem('gibson_splendor_tutorial_seen') === '1') {
+      if (window.localStorage.getItem('gibson_jewel_trader_tutorial_seen') === '1') {
         return null;
       }
     } catch {
@@ -222,29 +222,29 @@ export default function SplendorModule({
     }, duration);
   };
 
-  const loadSplendorData = async (silent = false) => {
+  const loadJewelTraderData = async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const data = await apiFetch('/api/splendor/state');
+      const data = await apiFetch('/api/jewel-trader/state');
       setActiveGame(data.active_game || null);
       setLatestFinishedGame(data.latest_finished_game || null);
       setAnalytics(data.analytics || null);
       if (data.partners) setEnrichedPartners(data.partners);
       if (data.current_budget_month) setCurrentBudgetMonth(data.current_budget_month);
     } catch (err) {
-      if (!silent) setErrorMsg(err.message || 'Failed to load Splendor game state.');
+      if (!silent) setErrorMsg(err.message || 'Failed to load Jewel Trader game state.');
     } finally {
       if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadSplendorData(false);
+    loadJewelTraderData(false);
   }, []);
 
   useEffect(() => {
     if (syncVersion > 1) {
-      loadSplendorData(true);
+      loadJewelTraderData(true);
     }
   }, [syncVersion]);
 
@@ -280,9 +280,9 @@ export default function SplendorModule({
 
   const closeTutorial = () => {
     setTutorialStepIndex(null);
-    setCookie('gibson_splendor_tutorial_seen', '1', 365);
+    setCookie('gibson_jewel_trader_tutorial_seen', '1', 365);
     try {
-      window.localStorage.setItem('gibson_splendor_tutorial_seen', '1');
+      window.localStorage.setItem('gibson_jewel_trader_tutorial_seen', '1');
     } catch {
       // ignore
     }
@@ -306,7 +306,7 @@ export default function SplendorModule({
     setFeedback(null);
     try {
       const parsedWager = wagerInput ? Number(wagerInput) : 0;
-      const res = await apiFetch('/api/splendor/new', {
+      const res = await apiFetch('/api/jewel-trader/new', {
         method: 'POST',
         body: JSON.stringify({
           first_turn_partner_id: Number(firstPlayerChoice || activePartner?.id),
@@ -324,7 +324,7 @@ export default function SplendorModule({
       setFeedback(
         parsedWager > 0
           ? `New game started with a $${parsedWager.toFixed(2)} Spending Money wager!`
-          : 'New game of Splendor started!'
+          : 'New game of Jewel Trader started!'
       );
       onDataChanged?.();
     } catch (err) {
@@ -340,7 +340,7 @@ export default function SplendorModule({
     setErrorMsg(null);
     setFeedback(null);
     try {
-      const res = await apiFetch(`/api/splendor/${activeGame.id}/bump`, {
+      const res = await apiFetch(`/api/jewel-trader/${activeGame.id}/bump`, {
         method: 'POST',
       });
       setActiveGame(res.game);
@@ -360,7 +360,7 @@ export default function SplendorModule({
     setErrorMsg(null);
     setFeedback(null);
     try {
-      const res = await apiFetch(`/api/splendor/${activeGame.id}/forfeit`, {
+      const res = await apiFetch(`/api/jewel-trader/${activeGame.id}/forfeit`, {
         method: 'POST',
       });
       setActiveGame(null);
@@ -394,7 +394,7 @@ export default function SplendorModule({
     setErrorMsg(null);
     setFeedback(null);
     try {
-      const res = await apiFetch(`/api/splendor/${activeGame.id}/turn`, {
+      const res = await apiFetch(`/api/jewel-trader/${activeGame.id}/turn`, {
         method: 'POST',
         body: JSON.stringify(payload),
       });
@@ -414,7 +414,7 @@ export default function SplendorModule({
         const wSettlement = ev.wager_settlement;
         triggerScreenFx({
           type: 'win',
-          title: `🏆 ${res.game.winner_name} Wins Splendor!`,
+          title: `🏆 ${res.game.winner_name} Wins Jewel Trader!`,
           subtitle: wSettlement
             ? `💰 +$${Number(wSettlement.wager_amount).toFixed(2)} Spending Money won for ${wSettlement.budget_month}!`
             : `${res.game.player1_points} – ${res.game.player2_points} Prestige Points`,
@@ -479,7 +479,7 @@ export default function SplendorModule({
   if (loading) {
     return (
       <div className="module-container">
-        <div className="card">Loading Splendor...</div>
+        <div className="card">Loading Jewel Trader...</div>
       </div>
     );
   }
@@ -522,9 +522,9 @@ export default function SplendorModule({
   const isHighlighted = (secKey) => activeTutorialStep?.targetSection === secKey;
 
   const renderNewGameForm = (inModal = false) => (
-    <div className="splendor-wager-setup-box">
-      <div className="splendor-setup-row">
-        <label className="splendor-setup-field">
+    <div className="jewel-trader-wager-setup-box">
+      <div className="jewel-trader-setup-row">
+        <label className="jewel-trader-setup-field">
           <span>First Turn</span>
           <select
             value={firstPlayerChoice}
@@ -538,7 +538,7 @@ export default function SplendorModule({
           </select>
         </label>
 
-        <label className="splendor-setup-field">
+        <label className="jewel-trader-setup-field">
           <span style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
             <DollarSign size={14} /> Spending Money Wager ({currentBudgetMonth || 'This Month'})
             <InfoTip
@@ -559,13 +559,13 @@ export default function SplendorModule({
       </div>
 
       {/* Quick Wager Preset Chips & Partner Spending Money Limits */}
-      <div className="splendor-wager-presets-row">
-        <div className="splendor-wager-chips">
+      <div className="jewel-trader-wager-presets-row">
+        <div className="jewel-trader-wager-chips">
           {[0, 5, 10, 20, 50].map((amt) => (
             <button
               key={amt}
               type="button"
-              className={`splendor-wager-chip ${
+              className={`jewel-trader-wager-chip ${
                 Number(wagerInput || 0) === amt ? 'active' : ''
               }`}
               disabled={amt > 0 && amt > maxAllowedWager}
@@ -576,9 +576,9 @@ export default function SplendorModule({
           ))}
         </div>
 
-        <div className="splendor-partner-allowances-inline">
+        <div className="jewel-trader-partner-allowances-inline">
           {enrichedPartners.slice(0, 2).map((p) => (
-            <span key={p.id} className="splendor-allowance-pill">
+            <span key={p.id} className="jewel-trader-allowance-pill">
               <span className="partner-dot" style={{ background: p.avatar_color }} />
               {p.name.split(' ')[0]}: <strong>${Number(p.current_spending_money_limit || 0).toFixed(0)}</strong>
             </span>
@@ -586,7 +586,7 @@ export default function SplendorModule({
         </div>
       </div>
 
-      <div className="splendor-setup-actions">
+      <div className="jewel-trader-setup-actions">
         <button
           type="button"
           className="btn btn-primary"
@@ -610,20 +610,20 @@ export default function SplendorModule({
   );
 
   return (
-    <div className="module-container splendor-module">
+    <div className="module-container jewel-trader-module">
       {/* Celebratory Screen Effects Overlay (Card Bought, Noble Visited, Match Won) */}
       {fxAnimation && (
         <div
-          className={`splendor-fx-overlay fx-${fxAnimation.type}`}
+          className={`jewel-trader-fx-overlay fx-${fxAnimation.type}`}
           onClick={() => setFxAnimation(null)}
           role="status"
           aria-live="polite"
         >
-          <div className="splendor-fx-particles" aria-hidden="true">
+          <div className="jewel-trader-fx-particles" aria-hidden="true">
             {Array.from({ length: 18 }).map((_, i) => (
               <span
                 key={i}
-                className={`splendor-particle p-${i % 6}`}
+                className={`jewel-trader-particle p-${i % 6}`}
                 style={{
                   left: `${5 + ((i * 17) % 90)}%`,
                   animationDelay: `${(i % 5) * 0.08}s`,
@@ -632,10 +632,10 @@ export default function SplendorModule({
             ))}
           </div>
           <div
-            className="splendor-fx-banner"
+            className="jewel-trader-fx-banner"
             style={{ borderColor: fxAnimation.accentColor || 'var(--primary)' }}
           >
-            <div className="splendor-fx-icon">
+            <div className="jewel-trader-fx-icon">
               {fxAnimation.type === 'win' ? (
                 <Trophy size={32} />
               ) : fxAnimation.type === 'noble' ? (
@@ -644,7 +644,7 @@ export default function SplendorModule({
                 <Sparkles size={28} />
               )}
             </div>
-            <div className="splendor-fx-copy">
+            <div className="jewel-trader-fx-copy">
               <strong>{fxAnimation.title}</strong>
               {fxAnimation.subtitle && <span>{fxAnimation.subtitle}</span>}
             </div>
@@ -653,15 +653,15 @@ export default function SplendorModule({
       )}
 
       {/* Compact Top Header Bar with Tooltips & Hamburger Menu */}
-      <div className="section-header-bar splendor-compact-header">
+      <div className="section-header-bar jewel-trader-compact-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
           <Gem size={22} style={{ color: 'var(--primary)' }} />
-          <h2>Splendor</h2>
+          <h2>Jewel Trader</h2>
           <InfoTip text="90 development cards across 3 tiers (Diamond, Sapphire, Emerald, Ruby, Onyx) + 10 Nobles. First to 15 Prestige Points triggers the final round!" />
         </div>
 
-        <div className="splendor-header-actions">
-          <div className="splendor-tab-switcher">
+        <div className="jewel-trader-header-actions">
+          <div className="jewel-trader-tab-switcher">
             <button
               type="button"
               className={`btn btn-sm ${subTab === 'board' ? 'btn-primary' : 'btn-secondary'}`}
@@ -679,22 +679,22 @@ export default function SplendorModule({
           </div>
 
           {/* Hamburger Menu for Tutorial, New Game, Bump & Forfeit */}
-          <div className="splendor-hamburger-wrap" ref={menuRef}>
+          <div className="jewel-trader-hamburger-wrap" ref={menuRef}>
             <button
               type="button"
-              className="btn btn-secondary btn-sm splendor-hamburger-btn"
+              className="btn btn-secondary btn-sm jewel-trader-hamburger-btn"
               onClick={() => setMenuOpen((prev) => !prev)}
-              aria-label="Splendor Options & Tutorial Menu"
+              aria-label="Jewel Trader Options & Tutorial Menu"
               title="Game Menu & Tutorial"
             >
               <Menu size={17} />
             </button>
 
             {menuOpen && (
-              <div className="splendor-hamburger-dropdown">
+              <div className="jewel-trader-hamburger-dropdown">
                 <button
                   type="button"
-                  className="splendor-menu-item"
+                  className="jewel-trader-menu-item"
                   onClick={openTutorial}
                 >
                   <HelpCircle size={16} />
@@ -704,7 +704,7 @@ export default function SplendorModule({
                 {!activeGame && (
                   <button
                     type="button"
-                    className="splendor-menu-item"
+                    className="jewel-trader-menu-item"
                     onClick={() => {
                       setMenuOpen(false);
                       setShowNewGameModal(true);
@@ -718,7 +718,7 @@ export default function SplendorModule({
                 {activeGame && !isMyTurn && (
                   <button
                     type="button"
-                    className="splendor-menu-item"
+                    className="jewel-trader-menu-item"
                     disabled={busy || !activeGame.bump_available}
                     onClick={handleBumpPartner}
                   >
@@ -734,7 +734,7 @@ export default function SplendorModule({
                 {activeGame && (
                   <button
                     type="button"
-                    className="splendor-menu-item danger"
+                    className="jewel-trader-menu-item danger"
                     onClick={() => {
                       setMenuOpen(false);
                       setConfirmForfeit(true);
@@ -751,7 +751,7 @@ export default function SplendorModule({
       </div>
 
       {errorMsg && (
-        <div className="splendor-alert splendor-alert-error">
+        <div className="jewel-trader-alert jewel-trader-alert-error">
           <span>{errorMsg}</span>
           <button
             type="button"
@@ -764,7 +764,7 @@ export default function SplendorModule({
       )}
 
       {feedback && (
-        <div className="splendor-alert splendor-alert-success">
+        <div className="jewel-trader-alert jewel-trader-alert-success">
           <span>{feedback}</span>
           <button
             type="button"
@@ -781,28 +781,28 @@ export default function SplendorModule({
           {/* Compact Turn Status / Wager Pill / New Game Card */}
           <div
             ref={sectionRefs.status}
-            className={isHighlighted('status') ? 'splendor-tutorial-highlight' : ''}
+            className={isHighlighted('status') ? 'jewel-trader-tutorial-highlight' : ''}
           >
             {activeGame ? (
-              <div className={`card splendor-turn-banner ${isMyTurn ? 'my-turn' : 'partner-turn'}`}>
-                <div className="splendor-turn-indicator">
+              <div className={`card jewel-trader-turn-banner ${isMyTurn ? 'my-turn' : 'partner-turn'}`}>
+                <div className="jewel-trader-turn-indicator">
                   {isMyTurn ? (
-                    <span className="splendor-turn-pill my-turn-pill">
+                    <span className="jewel-trader-turn-pill my-turn-pill">
                       <Sparkles size={14} /> YOUR TURN
                     </span>
                   ) : (
-                    <span className="splendor-turn-pill waiting-pill">
+                    <span className="jewel-trader-turn-pill waiting-pill">
                       <Clock size={14} /> {activeGame.current_turn_name.toUpperCase()}&apos;S TURN
                     </span>
                   )}
 
-                  <span className="splendor-game-meta">
+                  <span className="jewel-trader-game-meta">
                     Game #{activeGame.id} · Turn {activeGame.turns_count + 1}
                   </span>
 
                   {activeGame.wager_amount > 0 && (
                     <span
-                      className="splendor-wager-badge"
+                      className="jewel-trader-wager-badge"
                       title={`Winner gains +$${activeGame.wager_amount.toFixed(2)} Spending Money for ${activeGame.wager_month}; loser decreases by -$${activeGame.wager_amount.toFixed(2)}.`}
                     >
                       <Coins size={13} /> Wager: ${activeGame.wager_amount.toFixed(2)}
@@ -810,7 +810,7 @@ export default function SplendorModule({
                   )}
 
                   {gState?.final_round_triggered && (
-                    <strong className="splendor-final-round-tag">🔥 FINAL ROUND</strong>
+                    <strong className="jewel-trader-final-round-tag">🔥 FINAL ROUND</strong>
                   )}
 
                   <InfoTip
@@ -822,7 +822,7 @@ export default function SplendorModule({
                   />
                 </div>
 
-                <div className="splendor-turn-banner-actions">
+                <div className="jewel-trader-turn-banner-actions">
                   {!isMyTurn && (
                     <button
                       type="button"
@@ -847,7 +847,7 @@ export default function SplendorModule({
                       <Flag size={14} /> Forfeit
                     </button>
                   ) : (
-                    <div className="splendor-forfeit-confirm">
+                    <div className="jewel-trader-forfeit-confirm">
                       <button
                         type="button"
                         className="btn btn-danger btn-sm"
@@ -869,16 +869,16 @@ export default function SplendorModule({
                 </div>
               </div>
             ) : (
-              <div className="card splendor-new-game-card">
-                <div className="splendor-new-game-info">
+              <div className="card jewel-trader-new-game-card">
+                <div className="jewel-trader-new-game-info">
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
                     <h3>
                       {latestFinishedGame
                         ? `🏆 Game #${latestFinishedGame.id} — ${latestFinishedGame.winner_name} Won!`
-                        : 'Start a New Game of Splendor'}
+                        : 'Start a New Game of Jewel Trader'}
                     </h3>
                     {latestFinishedGame?.wager_amount > 0 && (
-                      <span className="splendor-wager-badge">
+                      <span className="jewel-trader-wager-badge">
                         <Coins size={13} /> +${latestFinishedGame.wager_amount.toFixed(2)} Spending Money Won ({latestFinishedGame.wager_month})
                       </span>
                     )}
@@ -904,8 +904,8 @@ export default function SplendorModule({
               {/* Two Player Dashboards */}
               <div
                 ref={sectionRefs.players}
-                className={`splendor-players-grid ${
-                  isHighlighted('players') ? 'splendor-tutorial-highlight' : ''
+                className={`jewel-trader-players-grid ${
+                  isHighlighted('players') ? 'jewel-trader-tutorial-highlight' : ''
                 }`}
               >
                 {[
@@ -940,10 +940,10 @@ export default function SplendorModule({
                   return (
                     <div
                       key={plr.id}
-                      className={`card splendor-player-card ${isTurnPlayer ? 'active-turn-player' : ''}`}
+                      className={`card jewel-trader-player-card ${isTurnPlayer ? 'active-turn-player' : ''}`}
                     >
-                      <div className="splendor-player-header">
-                        <div className="splendor-player-identity">
+                      <div className="jewel-trader-player-header">
+                        <div className="jewel-trader-player-identity">
                           <span
                             className="partner-dot"
                             style={{ background: plr.color, width: 11, height: 11 }}
@@ -951,21 +951,21 @@ export default function SplendorModule({
                           <h4>
                             {plr.name} {isCurrentUser && <span className="text-muted">(You)</span>}
                           </h4>
-                          {isTurnPlayer && <span className="splendor-mini-turn-badge">Turn</span>}
+                          {isTurnPlayer && <span className="jewel-trader-mini-turn-badge">Turn</span>}
                           {displayGame.winner_partner_id === plr.id && (
-                            <span className="splendor-winner-badge">
+                            <span className="jewel-trader-winner-badge">
                               <Trophy size={12} /> Winner
                             </span>
                           )}
                         </div>
 
-                        <div className="splendor-player-score-box">
-                          <div className="splendor-prestige-pill" title="Prestige Points (Goal: 15)">
+                        <div className="jewel-trader-player-score-box">
+                          <div className="jewel-trader-prestige-pill" title="Prestige Points (Goal: 15)">
                             <Crown size={14} />
                             <strong>{pState.points || 0}</strong>
                             <span>/15</span>
                           </div>
-                          <div className="splendor-cards-played-pill" title="Development Cards Played">
+                          <div className="jewel-trader-cards-played-pill" title="Development Cards Played">
                             <Layers size={13} />
                             <strong>{(pState.purchased_cards || []).length}</strong>
                           </div>
@@ -973,20 +973,20 @@ export default function SplendorModule({
                       </div>
 
                       {/* Compact Bonuses & Tokens */}
-                      <div className="splendor-player-resources">
-                        <div className="splendor-resource-row">
-                          <span className="splendor-resource-label">
+                      <div className="jewel-trader-player-resources">
+                        <div className="jewel-trader-resource-row">
+                          <span className="jewel-trader-resource-label">
                             Bonuses
                             <InfoTip text="Permanent gem discounts from purchased cards." />
                           </span>
-                          <div className="splendor-gem-chips-row">
+                          <div className="jewel-trader-gem-chips-row">
                             {GEM_COLORS.map((color) => {
                               const meta = GEM_META[color];
                               const count = Number(pState.bonuses?.[color] || 0);
                               return (
                                 <div
                                   key={color}
-                                  className="splendor-gem-badge bonus-badge"
+                                  className="jewel-trader-gem-badge bonus-badge"
                                   style={{
                                     background: meta.bg,
                                     color: meta.text,
@@ -1003,19 +1003,19 @@ export default function SplendorModule({
                           </div>
                         </div>
 
-                        <div className="splendor-resource-row">
-                          <span className="splendor-resource-label">
+                        <div className="jewel-trader-resource-row">
+                          <span className="jewel-trader-resource-label">
                             Tokens ({totalTokens}/10)
                             <InfoTip text="Held gem tokens (maximum 10 at end of turn). Gold acts as any gem." />
                           </span>
-                          <div className="splendor-gem-chips-row">
+                          <div className="jewel-trader-gem-chips-row">
                             {ALL_TOKEN_TYPES.map((color) => {
                               const meta = GEM_META[color];
                               const count = Number(pState.tokens?.[color] || 0);
                               return (
                                 <div
                                   key={color}
-                                  className="splendor-gem-badge token-badge"
+                                  className="jewel-trader-gem-badge token-badge"
                                   style={{
                                     background: meta.bg,
                                     color: meta.text,
@@ -1035,9 +1035,9 @@ export default function SplendorModule({
 
                       {/* Visited Nobles */}
                       {(pState.nobles || []).length > 0 && (
-                        <div className="splendor-visited-nobles-list">
+                        <div className="jewel-trader-visited-nobles-list">
                           {pState.nobles.map((n) => (
-                            <span key={n.id} className="splendor-visited-noble-chip">
+                            <span key={n.id} className="jewel-trader-visited-noble-chip">
                               👑 {n.title} (+{n.points})
                             </span>
                           ))}
@@ -1046,24 +1046,24 @@ export default function SplendorModule({
 
                       {/* Reserved Cards (Only shown when non-empty or compact header) */}
                       {(pState.reserved_cards || []).length > 0 && (
-                        <div className="splendor-player-reserved">
-                          <span className="splendor-resource-label">
+                        <div className="jewel-trader-player-reserved">
+                          <span className="jewel-trader-resource-label">
                             Reserved ({(pState.reserved_cards || []).length}/3)
                           </span>
-                          <div className="splendor-reserved-cards-grid">
+                          <div className="jewel-trader-reserved-cards-grid">
                             {pState.reserved_cards.map((rc) => {
                               const bMeta = GEM_META[rc.bonus];
                               const affordInfo = canPlayerAffordCard(pState, rc);
                               return (
                                 <div
                                   key={rc.id}
-                                  className="splendor-mini-reserved-card"
+                                  className="jewel-trader-mini-reserved-card"
                                   style={{ borderTop: `4px solid ${bMeta.bg}` }}
                                 >
-                                  <div className="splendor-mini-reserved-top">
+                                  <div className="jewel-trader-mini-reserved-top">
                                     <strong>{rc.points} PT</strong>
                                     <span
-                                      className="splendor-card-bonus-pill"
+                                      className="jewel-trader-card-bonus-pill"
                                       style={{
                                         background: bMeta.bg,
                                         color: bMeta.text,
@@ -1073,14 +1073,14 @@ export default function SplendorModule({
                                       {bMeta.name}
                                     </span>
                                   </div>
-                                  <div className="splendor-mini-reserved-title">{rc.title}</div>
-                                  <div className="splendor-card-cost-list">
+                                  <div className="jewel-trader-mini-reserved-title">{rc.title}</div>
+                                  <div className="jewel-trader-card-cost-list">
                                     {Object.entries(rc.cost || {}).map(([cColor, cVal]) => {
                                       const cMeta = GEM_META[cColor];
                                       return (
                                         <span
                                           key={cColor}
-                                          className="splendor-cost-number"
+                                          className="jewel-trader-cost-number"
                                           style={{
                                             background: cMeta.bg,
                                             color: cMeta.text,
@@ -1127,18 +1127,18 @@ export default function SplendorModule({
               {/* Gem Bank & Take Gems Action Panel */}
               <div
                 ref={sectionRefs.bank}
-                className={`card splendor-bank-card ${
-                  isHighlighted('bank') ? 'splendor-tutorial-highlight' : ''
+                className={`card jewel-trader-bank-card ${
+                  isHighlighted('bank') ? 'jewel-trader-tutorial-highlight' : ''
                 }`}
               >
-                <div className="splendor-bank-header">
+                <div className="jewel-trader-bank-header">
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                     <h3>💎 Gem Bank</h3>
                     <InfoTip text="Tap gems to collect: take 3 different gems, or switch to '2 Same' when a pile has 4+ tokens. Gold is gained when you Reserve a card." />
                   </div>
 
                   {isMyTurn && (
-                    <div className="splendor-take-mode-tabs">
+                    <div className="jewel-trader-take-mode-tabs">
                       <button
                         type="button"
                         className={`btn btn-sm ${
@@ -1168,7 +1168,7 @@ export default function SplendorModule({
                 </div>
 
                 {/* Bank Gem Buttons */}
-                <div className="splendor-bank-gems-grid">
+                <div className="jewel-trader-bank-gems-grid">
                   {ALL_TOKEN_TYPES.map((color) => {
                     const meta = GEM_META[color];
                     const available = Number(gState.bank?.[color] || 0);
@@ -1188,7 +1188,7 @@ export default function SplendorModule({
                       <button
                         key={color}
                         type="button"
-                        className={`splendor-bank-gem-tile ${isSelected ? 'selected' : ''}`}
+                        className={`jewel-trader-bank-gem-tile ${isSelected ? 'selected' : ''}`}
                         style={{
                           borderColor: isSelected ? 'var(--primary)' : meta.border,
                         }}
@@ -1203,7 +1203,7 @@ export default function SplendorModule({
                         }}
                       >
                         <div
-                          className="splendor-gem-circle"
+                          className="jewel-trader-gem-circle"
                           style={{
                             background: meta.bg,
                             color: meta.text,
@@ -1212,11 +1212,11 @@ export default function SplendorModule({
                         >
                           {available}
                         </div>
-                        <div className="splendor-bank-gem-meta">
+                        <div className="jewel-trader-bank-gem-meta">
                           <strong>{meta.name}</strong>
                         </div>
                         {isSelected && (
-                          <span className="splendor-selected-gem-tag">
+                          <span className="jewel-trader-selected-gem-tag">
                             {isSelectedSame ? '+2' : '+1'}
                           </span>
                         )}
@@ -1227,11 +1227,11 @@ export default function SplendorModule({
 
                 {/* Token limit (> 10) return helper */}
                 {isMyTurn && addedGemsCount > 0 && currentHeldTokens + addedGemsCount > 10 && (
-                  <div className="splendor-discard-box">
+                  <div className="jewel-trader-discard-box">
                     <strong>
                       10-Token Limit: Return {excessTokensToReturn} token(s)
                     </strong>
-                    <div className="splendor-discard-controls">
+                    <div className="jewel-trader-discard-controls">
                       {ALL_TOKEN_TYPES.map((color) => {
                         const held = Number(myPlayerState?.tokens?.[color] || 0);
                         const added =
@@ -1247,7 +1247,7 @@ export default function SplendorModule({
                         const retCnt = Number(returnTokens[color] || 0);
                         const meta = GEM_META[color];
                         return (
-                          <div key={color} className="splendor-discard-stepper">
+                          <div key={color} className="jewel-trader-discard-stepper">
                             <span>{meta.name}:</span>
                             <button
                               type="button"
@@ -1272,7 +1272,7 @@ export default function SplendorModule({
                 )}
 
                 {isMyTurn && (selectedDiffGems.length > 0 || selectedSameGem) && (
-                  <div className="splendor-bank-submit-bar">
+                  <div className="jewel-trader-bank-submit-bar">
                     {turnMode === 'take_different' ? (
                       <button
                         type="button"
@@ -1327,11 +1327,11 @@ export default function SplendorModule({
               {/* Noble Tiles Row */}
               <div
                 ref={sectionRefs.nobles}
-                className={`card splendor-nobles-card ${
-                  isHighlighted('nobles') ? 'splendor-tutorial-highlight' : ''
+                className={`card jewel-trader-nobles-card ${
+                  isHighlighted('nobles') ? 'jewel-trader-tutorial-highlight' : ''
                 }`}
               >
-                <div className="splendor-section-title-row">
+                <div className="jewel-trader-section-title-row">
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                     <h3>👑 Nobles</h3>
                     <InfoTip text="Each Noble is worth +3 Prestige Points and visits automatically at the end of your turn when your permanent Card Bonuses reach the numbers shown." />
@@ -1343,14 +1343,14 @@ export default function SplendorModule({
                     All Nobles visited!
                   </p>
                 ) : (
-                  <div className="splendor-nobles-grid">
+                  <div className="jewel-trader-nobles-grid">
                     {gState.nobles.map((noble) => (
-                      <div key={noble.id} className="splendor-noble-tile">
-                        <div className="splendor-noble-header">
-                          <span className="splendor-noble-pts">+{noble.points} PT</span>
-                          <strong className="splendor-noble-title">{noble.title}</strong>
+                      <div key={noble.id} className="jewel-trader-noble-tile">
+                        <div className="jewel-trader-noble-header">
+                          <span className="jewel-trader-noble-pts">+{noble.points} PT</span>
+                          <strong className="jewel-trader-noble-title">{noble.title}</strong>
                         </div>
-                        <div className="splendor-card-cost-list">
+                        <div className="jewel-trader-card-cost-list">
                           {Object.entries(noble.requirements || {}).map(([cColor, cVal]) => {
                             const cMeta = GEM_META[cColor];
                             const myBonus = Number(myPlayerState?.bonuses?.[cColor] || 0);
@@ -1358,7 +1358,7 @@ export default function SplendorModule({
                             return (
                               <span
                                 key={cColor}
-                                className={`splendor-cost-number ${met ? 'req-met' : ''}`}
+                                className={`jewel-trader-cost-number ${met ? 'req-met' : ''}`}
                                 style={{
                                   background: cMeta.bg,
                                   color: cMeta.text,
@@ -1379,11 +1379,11 @@ export default function SplendorModule({
               {/* 90 Development Cards Board (Tier 3, Tier 2, Tier 1) */}
               <div
                 ref={sectionRefs.market}
-                className={`card splendor-board-card ${
-                  isHighlighted('market') ? 'splendor-tutorial-highlight' : ''
+                className={`card jewel-trader-board-card ${
+                  isHighlighted('market') ? 'jewel-trader-tutorial-highlight' : ''
                 }`}
               >
-                <div className="splendor-section-title-row">
+                <div className="jewel-trader-section-title-row">
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                     <h3>🃏 Development Cards</h3>
                     <InfoTip text="Top left shows Prestige Points; top right shows the permanent +1 Gem Bonus you earn. Bottom pills show the Gem Cost (reduced by your Card Bonuses)." />
@@ -1395,13 +1395,13 @@ export default function SplendorModule({
                   const deckRemaining = Number(gState.deck_counts?.[tierKey] || 0);
 
                   return (
-                    <div key={tierKey} className="splendor-tier-section">
-                      <div className="splendor-tier-header">
-                        <div className="splendor-tier-title">
-                          <span className={`splendor-tier-badge tier-${tierKey}`}>
+                    <div key={tierKey} className="jewel-trader-tier-section">
+                      <div className="jewel-trader-tier-header">
+                        <div className="jewel-trader-tier-title">
+                          <span className={`jewel-trader-tier-badge tier-${tierKey}`}>
                             TIER {tierKey}
                           </span>
-                          <span className="splendor-deck-count-pill">
+                          <span className="jewel-trader-deck-count-pill">
                             {deckRemaining} in deck
                           </span>
                         </div>
@@ -1426,7 +1426,7 @@ export default function SplendorModule({
                           )}
                       </div>
 
-                      <div className="splendor-cards-row">
+                      <div className="jewel-trader-cards-row">
                         {cards.map((card) => {
                           const bMeta = GEM_META[card.bonus];
                           const affordInfo = canPlayerAffordCard(myPlayerState, card);
@@ -1436,19 +1436,19 @@ export default function SplendorModule({
                           return (
                             <div
                               key={card.id}
-                              className={`splendor-dev-card ${
+                              className={`jewel-trader-dev-card ${
                                 isMyTurn && affordInfo.affordable ? 'card-affordable' : ''
                               }`}
                               style={{
                                 borderTop: `5px solid ${bMeta.bg}`,
                               }}
                             >
-                              <div className="splendor-dev-card-top">
-                                <div className="splendor-dev-card-points">
+                              <div className="jewel-trader-dev-card-top">
+                                <div className="jewel-trader-dev-card-points">
                                   {card.points} PT
                                 </div>
                                 <div
-                                  className="splendor-card-bonus-pill"
+                                  className="jewel-trader-card-bonus-pill"
                                   style={{
                                     background: bMeta.bg,
                                     color: bMeta.text,
@@ -1459,11 +1459,11 @@ export default function SplendorModule({
                                 </div>
                               </div>
 
-                              <div className="splendor-dev-card-body">
-                                <div className="splendor-dev-card-title">{card.title}</div>
+                              <div className="jewel-trader-dev-card-body">
+                                <div className="jewel-trader-dev-card-title">{card.title}</div>
                               </div>
 
-                              <div className="splendor-card-cost-list">
+                              <div className="jewel-trader-card-cost-list">
                                 {Object.entries(card.cost || {}).map(([cColor, cVal]) => {
                                   const cMeta = GEM_META[cColor];
                                   const myDiscount = Number(
@@ -1473,7 +1473,7 @@ export default function SplendorModule({
                                   return (
                                     <div
                                       key={cColor}
-                                      className="splendor-cost-chip"
+                                      className="jewel-trader-cost-chip"
                                       style={{
                                         background: cMeta.bg,
                                         color: cMeta.text,
@@ -1489,7 +1489,7 @@ export default function SplendorModule({
                               </div>
 
                               {isMyTurn && (
-                                <div className="splendor-dev-card-actions">
+                                <div className="jewel-trader-dev-card-actions">
                                   <button
                                     type="button"
                                     className="btn btn-primary btn-sm"
@@ -1537,7 +1537,7 @@ export default function SplendorModule({
 
       {/* Fun Stats & Analytics Tab */}
       {subTab === 'analytics' && analytics && (
-        <div className="splendor-analytics-section">
+        <div className="jewel-trader-analytics-section">
           <div className="kpi-grid-4">
             <div className="kpi-card">
               <span className="kpi-label">Total Games</span>
@@ -1560,10 +1560,10 @@ export default function SplendorModule({
             </div>
           </div>
 
-          <div className="splendor-players-grid">
+          <div className="jewel-trader-players-grid">
             {(analytics.partner_stats || []).map((ps) => (
-              <div key={ps.partner_id} className="card splendor-partner-stat-card">
-                <div className="splendor-partner-stat-header">
+              <div key={ps.partner_id} className="card jewel-trader-partner-stat-card">
+                <div className="jewel-trader-partner-stat-header">
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
                     <span
                       className="partner-dot"
@@ -1571,37 +1571,37 @@ export default function SplendorModule({
                     />
                     <h3>{ps.name}</h3>
                   </div>
-                  <span className="splendor-winrate-badge">
+                  <span className="jewel-trader-winrate-badge">
                     <Trophy size={13} /> {ps.wins} Wins ({ps.win_rate}%)
                   </span>
                 </div>
 
-                <div className="splendor-stat-metrics-grid">
-                  <div className="splendor-stat-box">
+                <div className="jewel-trader-stat-metrics-grid">
+                  <div className="jewel-trader-stat-box">
                     <span>Won / Played</span>
                     <strong>
                       {ps.wins} / {ps.games_played}
                     </strong>
                   </div>
-                  <div className="splendor-stat-box">
+                  <div className="jewel-trader-stat-box">
                     <span>Cards Played</span>
                     <strong>{ps.total_cards_played}</strong>
                   </div>
-                  <div className="splendor-stat-box">
+                  <div className="jewel-trader-stat-box">
                     <span>Avg Cards / Game</span>
                     <strong>{ps.avg_cards_per_game}</strong>
                   </div>
-                  <div className="splendor-stat-box">
+                  <div className="jewel-trader-stat-box">
                     <span>Max Cards (1 Game)</span>
                     <strong>{ps.max_cards_in_game}</strong>
                   </div>
-                  <div className="splendor-stat-box">
+                  <div className="jewel-trader-stat-box">
                     <span>High Score / Nobles</span>
                     <strong>
                       {ps.high_score} pts · {ps.total_nobles_visited} 👑
                     </strong>
                   </div>
-                  <div className="splendor-stat-box">
+                  <div className="jewel-trader-stat-box">
                     <span>Net Wager Won</span>
                     <strong
                       style={{
@@ -1624,7 +1624,7 @@ export default function SplendorModule({
           </div>
 
           <div className="card">
-            <div className="splendor-section-title-row">
+            <div className="jewel-trader-section-title-row">
               <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
                 <History size={18} /> Match History
               </h3>
@@ -1633,12 +1633,12 @@ export default function SplendorModule({
             {(analytics.game_history || []).length === 0 ? (
               <p className="text-muted">No games played yet.</p>
             ) : (
-              <div className="splendor-history-list">
+              <div className="jewel-trader-history-list">
                 {analytics.game_history.map((g) => (
-                  <div key={g.id} className="splendor-history-row">
-                    <div className="splendor-history-meta">
+                  <div key={g.id} className="jewel-trader-history-row">
+                    <div className="jewel-trader-history-meta">
                       <strong>Game #{g.id}</strong>
-                      <span className={`splendor-status-pill status-${g.status}`}>
+                      <span className={`jewel-trader-status-pill status-${g.status}`}>
                         {g.status === 'active'
                           ? 'Active'
                           : g.status === 'forfeited'
@@ -1646,7 +1646,7 @@ export default function SplendorModule({
                           : 'Completed'}
                       </span>
                       {g.wager_amount > 0 && (
-                        <span className="splendor-wager-badge">
+                        <span className="jewel-trader-wager-badge">
                           <Coins size={12} /> ${Number(g.wager_amount).toFixed(2)}
                         </span>
                       )}
@@ -1655,29 +1655,29 @@ export default function SplendorModule({
                       </span>
                     </div>
 
-                    <div className="splendor-history-players">
-                      <div className="splendor-history-player-col">
+                    <div className="jewel-trader-history-players">
+                      <div className="jewel-trader-history-player-col">
                         <span className="partner-dot" style={{ background: g.player1_color }} />
                         <strong>{g.player1_name}:</strong>
                         <span>{g.player1_points} pts</span>
-                        <span className="splendor-history-cards-tag">
+                        <span className="jewel-trader-history-cards-tag">
                           {g.player1_cards_played} cards
                         </span>
                       </div>
 
-                      <div className="splendor-history-player-col">
+                      <div className="jewel-trader-history-player-col">
                         <span className="partner-dot" style={{ background: g.player2_color }} />
                         <strong>{g.player2_name}:</strong>
                         <span>{g.player2_points} pts</span>
-                        <span className="splendor-history-cards-tag">
+                        <span className="jewel-trader-history-cards-tag">
                           {g.player2_cards_played} cards
                         </span>
                       </div>
                     </div>
 
-                    <div className="splendor-history-winner">
+                    <div className="jewel-trader-history-winner">
                       {g.winner_name ? (
-                        <span className="splendor-winner-badge">
+                        <span className="jewel-trader-winner-badge">
                           <Award size={13} /> {g.winner_name}
                         </span>
                       ) : (
@@ -1703,7 +1703,7 @@ export default function SplendorModule({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="finance-modal-header">
-              <h3>Start New Splendor Game</h3>
+              <h3>Start New Jewel Trader Game</h3>
               <button
                 type="button"
                 className="btn-icon-subtle"
@@ -1719,10 +1719,10 @@ export default function SplendorModule({
 
       {/* Interactive Guided Tutorial Bottom Sheet / Coachmark */}
       {activeTutorialStep && (
-        <div className="splendor-tutorial-coachmark" role="dialog" aria-label="Splendor Tutorial">
-          <div className="splendor-tutorial-card">
-            <div className="splendor-tutorial-top">
-              <span className="splendor-tutorial-step-pill">
+        <div className="jewel-trader-tutorial-coachmark" role="dialog" aria-label="Jewel Trader Tutorial">
+          <div className="jewel-trader-tutorial-card">
+            <div className="jewel-trader-tutorial-top">
+              <span className="jewel-trader-tutorial-step-pill">
                 Tutorial {tutorialStepIndex + 1} / {TUTORIAL_STEPS.length}
               </span>
               <button
@@ -1737,7 +1737,7 @@ export default function SplendorModule({
             <h4>{activeTutorialStep.title}</h4>
             <p>{activeTutorialStep.description}</p>
 
-            <div className="splendor-tutorial-nav">
+            <div className="jewel-trader-tutorial-nav">
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
@@ -1747,11 +1747,11 @@ export default function SplendorModule({
                 <ChevronLeft size={15} /> Back
               </button>
 
-              <div className="splendor-tutorial-dots">
+              <div className="jewel-trader-tutorial-dots">
                 {TUTORIAL_STEPS.map((st, idx) => (
                   <span
                     key={st.id}
-                    className={`splendor-tut-dot ${idx === tutorialStepIndex ? 'active' : ''}`}
+                    className={`jewel-trader-tut-dot ${idx === tutorialStepIndex ? 'active' : ''}`}
                     onClick={() => setTutorialStepIndex(idx)}
                   />
                 ))}

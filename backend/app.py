@@ -12,7 +12,7 @@ from backend.modules.auth_webauthn import auth_bp
 from backend.modules.finance import finance_bp
 from backend.modules.requests_and_plans import requests_bp
 from backend.modules.couples_hub import hub_bp
-from backend.modules.splendor import splendor_bp
+from backend.modules.jewel_trader import jewel_trader_bp
 from backend.modules.recap import recap_bp
 
 FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
@@ -157,7 +157,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.register_blueprint(finance_bp)
     app.register_blueprint(requests_bp)
     app.register_blueprint(hub_bp)
-    app.register_blueprint(splendor_bp)
+    app.register_blueprint(jewel_trader_bp)
     app.register_blueprint(recap_bp)
 
     @app.route("/api/health", methods=["GET"])
@@ -231,8 +231,8 @@ def create_app(test_config: dict | None = None) -> Flask:
             "SELECT COUNT(*) AS cnt FROM notifications WHERE recipient_partner_id = ? AND is_read = 0",
             (actor["id"],),
         ).fetchone()["cnt"]
-        splendor_my_turn = db.execute(
-            "SELECT COUNT(*) AS cnt FROM splendor_games WHERE status = 'active' AND current_turn_partner_id = ?",
+        jewel_trader_my_turn = db.execute(
+            "SELECT COUNT(*) AS cnt FROM jewel_trader_games WHERE status = 'active' AND current_turn_partner_id = ?",
             (actor["id"],),
         ).fetchone()["cnt"]
         unwatched_recap_clips = db.execute(
@@ -251,7 +251,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             "due_recurring_tasks": due_recurring_tasks,
             "future_goals": future_goals,
             "unread_notifications": unread_notifs,
-            "splendor_my_turn": splendor_my_turn,
+            "jewel_trader_my_turn": jewel_trader_my_turn,
             "unwatched_recap_clips": unwatched_recap_clips,
         }
 
